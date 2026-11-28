@@ -166,6 +166,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .sekmeler button small{font-weight:500;color:var(--muted);margin-left:4px}
 .hizli{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .hizli .chip small{color:var(--muted);font-weight:500;margin-left:4px}
+.etk-muadil{display:inline-block;font:700 10px/1.6 var(--body);text-transform:uppercase;letter-spacing:.3px;background:var(--warn-soft,#fff3cd);color:var(--warn,#8a6100);border-radius:4px;padding:0 5px;margin-right:3px;vertical-align:1px}
 .kamera-v{width:100%;max-height:60vh;background:#000;border-radius:6px}
 body:not(.rol-yonetici) .yon-only{display:none!important}
 body.rol-usta .usta-yok{display:none!important}
@@ -208,7 +209,7 @@ body.rol-usta .usta-yok{display:none!important}
   <div class="content">
     <div class="gbar" id="gbar" style="display:none">
       <div class="drop gsearch"><input id="g-ara" type="search" placeholder="Ara: plaka, müşteri, telefon, ürün kodu, OEM, iş emri no" autocomplete="off" aria-label="Genel arama"><div id="g-dd"></div></div>
-      <button class="btn sm" data-act="kameraGenel" data-kamera="1" style="display:none">Barkod okut</button>
+      <button class="btn sm" data-act="kameraGenel" data-kamera="1" style="display:none">Barkod okut</button><button class="btn sm gizle-mobil" data-act="fotoAc" data-hedef="genel" title="Parçanın fotoğrafından stokta bul">Fotoğrafla bul</button>
       <button class="btn sm gizle-mobil" data-act="kisayollar" title="Klavye kısayolları"><span class="kbd">?</span></button>
     </div>
     <main id="main"></main>
@@ -238,11 +239,11 @@ const DEF_AYAR={firma:"AKCAN GROUP OTOMOTİV",adres:"",tel:"",vergi:"",teknisyen
   randevuRedSablon:"Sayın {musteri}, {tarih} saat {saat} için randevu talebinizi maalesef karşılayamıyoruz. Size uygun başka bir saat için bizi arayabilirsiniz. {firma} {tel}",hatirlatmaSablon:"Sayın {musteri}, {firma} cari hesabınızda vadesi geçmiş {tutar} tutarında bakiye bulunmaktadır (en eski {gun} gün). Toplam bakiyeniz {bakiye}. Ödeme için bilginize sunarız. {tel}",
   bakimSablon:"Sayın {musteri}, {plaka} plakalı aracınızın periyodik bakım zamanı yaklaştı ({tarih}). Randevu için bize ulaşabilirsiniz. {firma} {tel}",
   sartlar:"Aracınız teslim alındığı andaki durumuyla kayda geçmiştir. Teslim tarihinden itibaren 30 gün içinde alınmayan araçlardan firmamız sorumlu değildir. Değişen parçalar talep edilmezse imha edilir."};
-const COLS=["musteriler","araclar","isemirleri","stok","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler"];
+const COLS=["musteriler","araclar","isemirleri","stok","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler","paketler"];
 const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"],["satis","Hızlı Satış"],["bhhareket","BizimHesap"],["kasa","Kasa"],["giderler","Giderler"],["alislar","Alışlar"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok"],["raporlar","Raporlar"],["ayarlar","Ayarlar"]];
 
 /* ---------- durum ---------- */
-const S={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},bhhareket:{},maliyet:{},ayarlar:Object.assign({},DEF_AYAR)};
+const S={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},bhhareket:{},maliyet:{},ayarlar:Object.assign({},DEF_AYAR)};
 let db=null, dl=null, mod="yukleniyor", yuklemeHata="", yuklenen=new Set();
 let view=hashView();
 const UI={q:{isemirleri:"",araclar:"",musteriler:"",stok:"",satis:"",bhhareket:""},bhAralik:"bugun",bhTip:"Tümü",kasaGun:"",kasaDepo:"Tümü",kasaSayim:"",kasaAcilis:"",kasaNot:"",giderAralik:"ay",giderKat:"Tümü",alisSekme:"fatura",alisAralik:"ay",randevuGun:"",durum:"Açık",stokF:"Tümü",
@@ -405,7 +406,7 @@ async function verileriYukle(){
     if(re) throw re;
     ROL=rl||"yok"; KULLANICI={eposta:(ud&&ud.user&&ud.user.email)||"",ad:"",rol:ROL};
     if(ROL==="yok"){ mod="giris"; $("#gbar").style.display="none"; $("#nav").innerHTML=""; $("#main").innerHTML=`<div class="card" style="max-width:420px;margin:40px auto"><h2>Yetki verilmemiş</h2><p>${esc(KULLANICI.eposta)} hesabına bu programda yetki tanımlanmamış. Yöneticinizden sizi Ayarlar → Kullanıcılar bölümünden eklemesini isteyin.</p><button class="btn" data-act="cikis">Çıkış yap</button></div>`; return; }
-    const o={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},bhhareket:{},maliyet:{},ayarlar:{}};
+    const o={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},bhhareket:{},maliyet:{},ayarlar:{}};
     for(let from=0;;from+=1000){
       const {data,error}=await sb.from("docs").select("col,id,data").order("col").order("id").range(from,from+999);
       if(error) throw error;
@@ -489,7 +490,7 @@ V.panel=()=>{
   const alacak=list("musteriler").reduce((s,m)=>s+Math.max(0,musteriBakiye(m.id)),0);
   const gec=acik.filter(r=>(r.tahminiTeslim&&r.tahminiTeslim<now&&!KAPALI.includes(r.durum))||(r.giris&&gunFark(r.giris,now)>=3)).sort((a,b)=>a.giris-b.giris);
   const dis=ie.filter(r=>r.durum==="Dış Serviste");
-  const bakim=list("araclar").filter(a=>a.sonrakiBakimTarih&&a.sonrakiBakimTarih<=now+30*86400000).sort((a,b)=>a.sonrakiBakimTarih-b.sonrakiBakimTarih);
+  const bakim=bakimListe(30);
   const kritik=list("stok").filter(kritikMi);
   const bos=!ie.length&&!list("stok").length&&!list("musteriler").length;
   return `<div class="top"><h1>Panel</h1><div class="toolbar" style="margin:0"><button class="btn yon-only" data-act="ozetAc">Gün özeti</button><button class="btn" data-act="satisGit">Hızlı satış</button><button class="btn pri" data-act="isYeni">Yeni iş emri</button></div></div>
@@ -513,8 +514,7 @@ V.panel=()=>{
     ${(()=>{ const B=bekleyenSiparisler(), bg0=gunBasi(Date.now()); return `<div class="card"><h2>Bekleyen parçalar <span class="sub">${B.length} sipariş</span></h2><div class="list">${B.slice(0,15).map(({r,x,i})=>{ const gec=x.beklenen&&x.beklenen<bg0, bugun=x.beklenen&&x.beklenen>=bg0&&x.beklenen<bg0+86400000;
       return `<div class="row" tabindex="0" data-act="isAc" data-id="${esc(r.id)}"><div class="lead"><span class="plaka">${esc(plakaFmt(r.plaka))}</span></div><div class="main"><div class="t1">${esc(x.ad||"Parça")}</div><div class="t2">${esc(x.tedarikci||"Tedarikçi yok")} · <span class="${gec?"late":""}">${x.beklenen?(bugun?"bugün bekleniyor":gec?"gecikti, "+tarih(x.beklenen):tarih(x.beklenen)):"tarih yok"}</span></div></div><div class="end"><button class="btn sm" data-act="siparisGeldi" data-id="${esc(r.id)}" data-i="${i}">Geldi</button></div></div>`;}).join("")||`<div class="empty">Bekleyen parça siparişi yok.</div>`}</div></div>`; })()}
     <div class="card"><h2>Dış serviste <span class="sub">${dis.length} araç</span></h2><div class="list">${dis.map(r=>`<div class="row" tabindex="0" data-act="isAc" data-id="${esc(r.id)}"><div class="lead"><span class="plaka">${esc(plakaFmt(r.plaka))}</span></div><div class="main"><div class="t1">${esc((r.dis&&r.dis.firma)||"Firma girilmemiş")}</div><div class="t2">Gönderim ${tarih(r.dis&&r.dis.gonderim)||"-"} · Dönüş ${tarih(r.dis&&r.dis.donus)||"-"}</div></div><div class="end">${pill(r.durum)}</div></div>`).join("")||`<div class="empty">Dış serviste araç yok.</div>`}</div></div>
-    <div class="card"><h2>Periyodik bakım <span class="sub">30 gün içinde</span></h2><div class="list">${bakim.map(a=>{const m=S.musteriler[a.musteriId]||{}; const gecti=a.sonrakiBakimTarih<now;
-      return `<div class="row" tabindex="0" data-act="aracAc" data-id="${esc(a.id)}"><div class="lead"><span class="plaka">${esc(plakaFmt(a.plaka))}</span></div><div class="main"><div class="t1">${esc(m.ad||"-")}</div><div class="t2 ${gecti?"late":""}">${tarih(a.sonrakiBakimTarih)}${a.sonrakiBakimKm?" · "+esc(a.sonrakiBakimKm)+" km":""}</div></div><div class="end" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${waLink(m.tel,sablonDoldur(S.ayarlar.bakimSablon,{musteri:m.ad,plaka:plakaFmt(a.plaka),tarih:tarih(a.sonrakiBakimTarih)}),"Hatırlat")}<button class="btn sm" data-act="randevuArac" data-id="${esc(a.id)}">Randevu</button></div></div>`;}).join("")||`<div class="empty">Yaklaşan bakım yok.</div>`}</div></div>
+    <div class="card"><h2>Periyodik bakım <span class="sub">30 gün içinde · ${bakim.length} araç</span></h2><div class="list">${bakim.slice(0,15).map(bakimSatir).join("")||`<div class="empty">Yaklaşan bakım yok.</div>`}</div>${bakim.length>15?`<p style="margin:8px 0 0"><a href="#araclar" data-act="aracF" data-v="Bakım">Tümünü gör (${bakim.length})</a></p>`:""}</div>
     <div class="card"><h2>Kritik stok <span class="sub">${kritik.length} kalem</span></h2><div class="list">${kritik.slice(0,12).map(stRow).join("")||`<div class="empty">Kritik seviyede ürün yok.</div>`}</div></div>
     <div class="card"><h2>Son iş emirleri</h2><div class="list">${ie.sort((a,b)=>(b.giris||0)-(a.giris||0)).slice(0,6).map(isRow).join("")||`<div class="empty">Henüz iş emri yok.</div>`}</div></div>
   </div>`;
@@ -555,9 +555,13 @@ V.araclar=()=>{
   let rs=list("araclar");
   if(q) rs=rs.filter(a=>{const m=S.musteriler[a.musteriId]||{}; return (qp&&plakaKey(a.plaka).includes(qp))||low([a.marka,a.model,a.sasi,m.ad,m.tel].join(" ")).includes(q);});
   rs.sort((a,b)=>plakaKey(a.plaka).localeCompare(plakaKey(b.plaka),"tr"));
-  return `<div class="top"><h1>Araçlar</h1><button class="btn pri" data-act="aracYeni">Yeni araç</button></div>
-  <div class="toolbar"><input id="q-arac" class="search" data-q="araclar" placeholder="Plaka, marka, şasi, müşteri ara" value="${esc(UI.q.araclar)}"></div>
-  <div class="card"><div class="list">${rs.slice(0,400).map(a=>{const m=S.musteriler[a.musteriId]||{}; const ies=list("isemirleri").filter(r=>r.aracId===a.id); const son=ies.sort((x,y)=>(y.giris||0)-(x.giris||0))[0];
+  const aF=UI.aracF||"Tümü", BL=bakimListe(60);
+  const ust=`<div class="top"><h1>Araçlar</h1><button class="btn pri" data-act="aracYeni">Yeni araç</button></div>
+  <div class="toolbar"><input id="q-arac" class="search" data-q="araclar" placeholder="Plaka, marka, şasi, müşteri ara" value="${esc(UI.q.araclar)}"><div class="chips"><button class="chip ${aF==="Tümü"?"on":""}" data-act="aracF" data-v="Tümü">Tümü</button><button class="chip ${aF==="Bakım"?"on":""}" data-act="aracF" data-v="Bakım">Bakımı yaklaşan (${BL.length})</button></div></div>`;
+  if(aF==="Bakım"){ const ids=new Set(rs.map(a=>a.id)); const L=BL.filter(x=>!q||ids.has(x.a.id)); const yap=L.filter(x=>!x.a.bakimHatirlatildi||x.a.bakimHatirlatildi<x.b.t-45*86400000).length;
+    return ust+`<p class="muted" style="font-size:13px;margin:0 0 10px">Sonraki bakım tarihi ya da kilometresi 60 gün içinde dolan araçlar. Kilometre için aracın servis girişlerindeki km'lerden günlük ortalama hesaplanır. ${yap} araca henüz hatırlatma gönderilmedi.</p><div class="card"><div class="list">${L.map(bakimSatir).join("")||`<div class="empty">Yaklaşan bakım yok. İş emrinde "Periyodik bakım" bölümünü doldurun ya da bakım aralıklı paket kullanın.</div>`}</div></div>`; }
+  return ust+`
+<div class="card"><div class="list">${rs.slice(0,400).map(a=>{const m=S.musteriler[a.musteriId]||{}; const ies=list("isemirleri").filter(r=>r.aracId===a.id); const son=ies.sort((x,y)=>(y.giris||0)-(x.giris||0))[0];
     return `<div class="row" tabindex="0" data-act="aracAc" data-id="${esc(a.id)}"><div class="lead"><span class="plaka">${esc(plakaFmt(a.plaka))}</span></div><div class="main"><div class="t1">${esc([a.marka,a.model,a.yil].filter(Boolean).join(" ")||"Marka/model girilmemiş")}</div><div class="t2">${esc(m.ad||"Müşteri yok")}${a.km?" · "+esc(a.km)+" km":""}</div></div><div class="end"><div>${ies.length} servis</div><div class="t2">${son?"Son: "+tarih(son.giris):""}</div></div></div>`;}).join("")||`<div class="empty">Araç kaydı yok. İş emri açınca araç kendiliğinden kaydedilir.</div>`}</div></div>`;
 };
 
@@ -666,19 +670,25 @@ V.stok=()=>{
   const deger=list("stok").filter(s=>s.tur!=="hizmet").reduce((t,s)=>t+toplamStok(s)*num(s.alis),0);
   return `<div class="top"><h1>Stok</h1><div class="toolbar" style="margin:0"><button class="btn" data-act="csvStok">Excel'e aktar (CSV)</button><button class="btn" data-act="hizmetYeni">Yeni işçilik</button><button class="btn pri" data-act="stokYeni">Yeni parça</button></div></div>
   <div class="toolbar"><input id="q-stok" class="search" data-q="stok" placeholder="Kod, ad, OEM, barkod ara" value="${esc(UI.q.stok)}">
-  <div class="chips">${["Tümü","Parça","İşçilik","Kritik","Sipariş"].map(f=>`<button class="chip ${UI.stokF===f?"on":""}" data-act="stokF" data-v="${f}">${f==="Sipariş"?"Sipariş önerisi":f}</button>`).join("")}</div>
+  <div class="chips">${["Tümü","Parça","İşçilik","Kritik","Sipariş","Paketler"].map(f=>`<button class="chip ${UI.stokF===f?"on":""}" data-act="stokF" data-v="${f}">${f==="Sipariş"?"Sipariş önerisi":f==="Paketler"?"Bakım paketleri":f}</button>`).join("")}</div>
   <span class="muted yon-only">Stok değeri (alış): <b>${TL(deger)}</b></span></div>
-  ${UI.stokF==="Sipariş"?siparisOneriHTML():`<div class="card"><div class="list">${rs.slice(0,500).map(stRow).join("")||`<div class="empty">Kayıt yok. Parça ve işçilik kartlarını buradan ekleyin.</div>`}</div></div>`}`;
+  ${UI.stokF==="Paketler"?paketListeHTML():UI.stokF==="Sipariş"?siparisOneriHTML():`<div class="card"><div class="list">${rs.slice(0,500).map(stRow).join("")||`<div class="empty">Kayıt yok. Parça ve işçilik kartlarını buradan ekleyin.</div>`}</div></div>`}`;
 };
 
 /* hızlı satış */
-function stokAra(q,lim){ q=low(q).trim(); if(!q) return []; const k=up(q);
-  const ex=list("stok").filter(s=>up(s.kod)===k||up(s.barkod)===k);
-  const rest=list("stok").filter(s=>!ex.includes(s)&&low([s.kod,s.ad,s.oem,s.marka,s.barkod].join(" ")).includes(q));
-  return ex.concat(rest).slice(0,lim||8); }
+function stokAra(q,lim){ q=low(q).trim(); STOK_MUADIL=new Set(); if(!q) return []; const k=up(q), qk=oemKey(q), sozc=q.split(/\s+/).filter(Boolean); lim=lim||8;
+  const L=list("stok"), oemAra=qk.length>=4&&/\d/.test(qk);
+  const ex=L.filter(s=>up(s.kod)===k||up(s.barkod)===k||(qk.length>=5&&oemAnahtarlar(s).includes(qk)));
+  const exS=new Set(ex);
+  const rest=L.filter(s=>{ if(exS.has(s)) return false; const t=low([s.kod,s.ad,s.oem,s.marka,s.barkod].join(" "));
+    return sozc.every(w=>t.includes(w))||(oemAra&&(oemKey(s.kod).includes(qk)||oemAnahtarlar(s).some(x=>x.includes(qk)))); });
+  const out=ex.concat(rest).slice(0,lim), gor=new Set(out), ek=[];
+  for(const s of out.slice(0,3)) for(const m of muadiller(s)) if(!gor.has(m)){ gor.add(m); ek.push(m); STOK_MUADIL.add(m.id); }
+  return out.concat(ek.slice(0,Math.max(3,Math.ceil(lim/2)))); }
 function sepetEkle(st){
   const v=UI.sepet.find(k=>k.stokId===st.id); if(v) v.adet=num(v.adet)+1;
   else UI.sepet.push({tip:st.tur==="hizmet"?"iscilik":"parca",stokId:st.id,kod:st.kod||"",ad:st.ad,adet:1,fiyat:num(st.satis),kdv:st.kdv==null?20:num(st.kdv),alis:num(st.alis)});
+  depoUyari(st,UI.satisDepo,v?num(v.adet):1);
 }
 V.satis=()=>{
   const dp=depolar(); if(!UI.satisDepo||!dp.includes(UI.satisDepo)) UI.satisDepo=dp[0]||"";
@@ -688,8 +698,8 @@ V.satis=()=>{
   return `<div class="top"><h1>Hızlı Satış</h1></div>
   <div class="pos">
     <div class="card"><h2>Ürün ekle</h2>
-      <div style="display:flex;gap:8px"><input id="q-satis" data-q="satis" placeholder="Barkod okutun ya da kod, ad, OEM yazın (Enter ile ekler)" value="${esc(UI.q.satis)}" autocomplete="off"><button class="btn sm" data-act="kameraSatis" data-kamera="1" style="${KAMERA_VAR?"":"display:none"}">Kamera</button></div>
-      <div class="list" style="margin-top:8px">${res.map(s=>`<div class="row" tabindex="0" data-act="sepetEkle" data-id="${esc(s.id)}"><div class="lead" style="font-weight:700">${esc(s.kod||"-")}</div><div class="main"><div class="t1">${esc(s.ad)}</div><div class="t2">${s.tur==="hizmet"?"İşçilik":esc(UI.satisDepo)+" stok: "+NF.format(num((s.miktar||{})[UI.satisDepo])).replace(/,00$/,"")}</div></div><div class="end"><b>${TL(s.satis)}</b></div></div>`).join("")||`<div class="empty">${UI.q.satis?"Eşleşen ürün yok.":"Aramak için yazmaya başlayın."}</div>`}</div>
+      <div style="display:flex;gap:8px"><input id="q-satis" data-q="satis" placeholder="Barkod okutun ya da kod, ad, OEM yazın (Enter ile ekler)" value="${esc(UI.q.satis)}" autocomplete="off"><button class="btn sm" data-act="kameraSatis" data-kamera="1" style="${KAMERA_VAR?"":"display:none"}">Kamera</button><button class="btn sm" data-act="fotoAc" data-hedef="satis" title="Parçanın fotoğrafından bul">Fotoğrafla bul</button></div>
+      <div class="list" style="margin-top:8px">${res.map(s=>`<div class="row" tabindex="0" data-act="sepetEkle" data-id="${esc(s.id)}"><div class="lead" style="font-weight:700">${esc(s.kod||"-")}</div><div class="main"><div class="t1">${muadilEtiket(s)}${esc(s.ad)}</div><div class="t2">${depoOzet(s,UI.satisDepo)}</div></div><div class="end"><b>${TL(s.satis)}</b></div></div>`).join("")||`<div class="empty">${UI.q.satis?"Eşleşen ürün yok.":"Aramak için yazmaya başlayın."}</div>`}</div>
       <div class="sec"><h3>Bugünkü satışlar <span class="muted" style="font:500 14px var(--body)">${TL(bugun.filter(s=>!s.iptal).reduce((t,s)=>t+hesap(s.kalemler,s.indirim).genel,0))}</span></h3>
       <div class="list">${bugun.map(s=>{const hh=hesap(s.kalemler,s.indirim);return `<div class="row" tabindex="0" data-act="satisAc" data-id="${esc(s.id)}"><div class="lead" style="font-weight:700">${esc(s.no)}</div><div class="main"><div class="t2">${new Date(s.tarih).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})} · ${esc(s.musteriAd||"Perakende müşteri")} · ${esc(s.depo)} · ${esc((s.tahsilatlar&&s.tahsilatlar[0]&&s.tahsilatlar[0].yontem)||"")}</div></div><div class="end">${s.iptal?pill("İptal"):`<b>${TL(hh.genel)}</b>`}</div></div>`;}).join("")||`<div class="empty">Bugün satış yok.</div>`}</div></div>
     </div>
@@ -1116,7 +1126,7 @@ V.ayarlar=()=>{const A=S.ayarlar;
     <div class="fg">${f("teknisyenler","Teknisyenler (virgülle ayırın)")}${f("depolar","Depolar (virgülle ayırın)")}${f("onek","İş emri no öneki","SRV")}${f("primOrani","Usta primi (işçiliğin %'si)","örn. 10")}${f("vadeGun","Vadesiz satışlarda varsayılan vade (gün)","30")}</div>
     <label class="f" style="margin-top:10px">Tedarikçi siteleri (her satıra "Ad|adres")<textarea id="a-tedsite" data-a="tedarikciSiteleri" rows="6" style="font-family:monospace;font-size:13px">${esc(A.tedarikciSiteleri||SITE_VAR)}</textarea></label>
     <label class="f" style="margin-top:10px">WhatsApp durum mesajı <span style="font-weight:400">{musteri} {plaka} {durum} {tutar} {no} {firma} {tel}</span><textarea id="a-sablon" data-a="sablon">${esc(A.sablon||"")}</textarea></label>
-    <label class="f" style="margin-top:10px">WhatsApp bakım hatırlatma <span style="font-weight:400">{musteri} {plaka} {tarih} {firma} {tel}</span><textarea id="a-bakim" data-a="bakimSablon">${esc(A.bakimSablon||"")}</textarea></label>
+    <label class="f" style="margin-top:10px">WhatsApp bakım hatırlatma <span style="font-weight:400">{musteri} {plaka} {tarih} {km} {firma} {tel}</span><textarea id="a-bakim" data-a="bakimSablon">${esc(A.bakimSablon||"")}</textarea></label>
     <label class="f" style="margin-top:10px">WhatsApp vadesi geçen alacak hatırlatma <span style="font-weight:400">{musteri} {tutar} {gun} {bakiye} {firma} {tel}</span><textarea id="a-hatir" data-a="hatirlatmaSablon">${esc(A.hatirlatmaSablon||"")}</textarea></label>
     <div class="fg yon-only" style="margin-top:10px">${f("ozetTel","Gün sonu özetinin gideceği WhatsApp numarası","05xx xxx xx xx")}</div>
     <label class="f" style="margin-top:10px">WhatsApp araç durum linki mesajı <span style="font-weight:400">{musteri} {plaka} {link} {firma}</span><textarea id="a-dlink" data-a="durumLinkSablon">${esc(A.durumLinkSablon||"")}</textarea></label>
@@ -1266,9 +1276,10 @@ function isFormHTML(){
     ${inp("musteriAd","Müşteri adı",{list:"dl-musad"})}
     ${inp("musteriTel","Telefon",{type:"tel",ph:"05xx xxx xx xx"})}
     ${inp("marka","Marka")}${inp("model","Model")}${inp("yil","Model yılı",{im:"numeric"})}
-    ${inp("sasi","Şasi no")}${inp("km","Kilometre",{im:"numeric"})}
+    ${sasiAlanHTML("f-sasi",'data-f="sasi"',f.sasi)}${inp("km","Kilometre",{im:"numeric"})}
     <label class="f">Yakıt seviyesi<select id="f-yakit" data-f="yakit">${opt(YAKIT,f.yakit)}</select></label>
   </div>
+  ${isAracOzetHTML()}
   <datalist id="dl-plaka">${list("araclar").map(a=>`<option value="${esc(plakaFmt(a.plaka))}">${esc((S.musteriler[a.musteriId]||{}).ad||"")}</option>`).join("")}</datalist>
   <datalist id="dl-musad">${list("musteriler").map(x=>`<option value="${esc(x.ad)}">${esc(x.tel||"")}</option>`).join("")}</datalist>
   <div style="margin-top:10px"><div class="muted" style="font-size:13px;font-weight:600;margin-bottom:6px">Araçla teslim alınanlar</div><div class="checks">${TESLIM_ALINAN.map((t,i)=>`<label><input type="checkbox" id="f-ta-${i}" data-ta="${esc(t)}" ${(f.teslimAlinan||[]).includes(t)?"checked":""}>${esc(t)}</label>`).join("")}</div></div>
@@ -1280,8 +1291,8 @@ function isFormHTML(){
   </div>
   <div class="sekme" data-sekme="parca"${UI.isSekme==="parca"?"":' style="display:none"'}>
   <div class="sec" style="border-top:0;margin-top:0"><h3>Parça ve işçilik <span class="toolbar" style="margin:0"><button class="btn sm" data-act="kalemSerbest" data-tip="parca">Serbest parça</button><button class="btn sm" data-act="kalemSerbest" data-tip="iscilik">İşçilik ekle</button></span></h3>
-    <div style="display:flex;gap:8px;max-width:620px"><div class="drop" style="flex:1"><input id="f-ks" data-ks="1" placeholder="Stoktan ekle: barkod, kod, ad ya da OEM (Enter ile ekler)" autocomplete="off"><div id="f-dd"></div></div><button class="btn sm" data-act="kameraKalem" data-kamera="1" style="display:none">Barkod okut</button></div>
-    ${hizliIscilikHTML()}${oncekiParcaHTML()}
+    <div style="display:flex;gap:8px;max-width:620px"><div class="drop" style="flex:1"><input id="f-ks" data-ks="1" placeholder="Stoktan ekle: barkod, kod, ad ya da OEM (Enter ile ekler)" autocomplete="off"><div id="f-dd"></div></div><button class="btn sm" data-act="kameraKalem" data-kamera="1" style="display:none">Barkod okut</button><button class="btn sm" data-act="fotoAc" data-hedef="is" title="Parçanın fotoğrafından bul">Fotoğrafla bul</button></div>
+    <div id="f-paket">${paketIsHTML()}</div>${hizliIscilikHTML()}${oncekiParcaHTML()}
     <div class="tw" style="margin-top:10px" id="f-kal">${kalemHTML()}</div>
     <div class="fg" style="margin-top:12px;align-items:end">
       <label class="f" style="max-width:200px">İndirim (₺, KDV dahil)<input id="f-indirim" data-f="indirim" value="${esc(f.indirim||"")}" inputmode="decimal"></label>
@@ -1461,7 +1472,7 @@ function randevuHTML(){ const x=F, yeni=!x.id;
     <label class="f">Müşteri<input id="r-mus" data-m="musteriAd" value="${esc(x.musteriAd||"")}"></label>
     <label class="f">Telefon<input id="r-tel" type="tel" data-m="tel" value="${esc(x.tel||"")}"></label>
     <label class="f">Şube<select id="r-depo" data-m="depo">${opt([...new Set(randevuSubeleri().concat(x.depo?[x.depo]:[]))],x.depo)}</select></label>
-    <label class="f">Şase no<input id="r-sasi" data-m="sasi" value="${esc(x.sasi||"")}" maxlength="21" autocapitalize="characters"></label>
+    ${sasiAlanHTML("r-sasi",'data-m="sasi"',x.sasi)}
   </div>
   <label class="f" style="margin-top:10px">İşlem türü<input id="r-is" data-m="is" value="${esc(x.is||"")}" placeholder="Periyodik bakım, fren kontrolü…"></label>
   <label class="f" style="margin-top:10px">Yapılacak iş / şikayet (detay)<textarea id="r-detay" data-m="detay" rows="3">${esc(x.detay||"")}</textarea></label>
@@ -1578,7 +1589,7 @@ function sekmeBasliklari(){
 function isSekmeSec(k){
   UI.isSekme=k; document.querySelectorAll("#modal .sekme").forEach(el=>{el.style.display=el.dataset.sekme===k?"":"none";});
   const sb=$("#modal .sekmeler"); if(sb) sb.outerHTML=sekmeBasliklari();
-  if(k==="parca"){ const el=$("#f-ks"); if(el&&window.innerWidth>860) el.focus(); }
+  if(k==="parca"){ const pk=$("#f-paket"); if(pk) pk.innerHTML=paketIsHTML(); const el=$("#f-ks"); if(el&&window.innerWidth>860) el.focus(); }
 }
 let HIZLI=[], ONCEKI=[];
 function hizliIscilikHTML(){
@@ -1622,6 +1633,7 @@ function kalemEkleStok(st){
   if(!st) return; const v=F.kalemler.find(k=>k.stokId===st.id);
   if(v) v.adet=num(v.adet)+1;
   else F.kalemler.push({tip:st.tur==="hizmet"?"iscilik":"parca",stokId:st.id,kod:st.kod||"",ad:st.ad,adet:1,fiyat:num(st.satis),kdv:st.kdv==null?20:num(st.kdv),alis:num(st.alis)});
+  depoUyari(st,F.depo,v?num(v.adet):1);
   const k=$("#f-kal"); if(k) k.innerHTML=kalemHTML(); const dd=$("#f-dd"); if(dd) dd.innerHTML=""; const ks=$("#f-ks"); if(ks){ks.value="";ks.focus();}
   isToplamYenile();
 }
@@ -1649,6 +1661,7 @@ async function musteriCoz(ad,tel,mid){
   return S.musteriler[id];
 }
 async function isKaydetVeri(f,hizli){
+    paketBakimUygula(f);
     { const eski=f.id&&S.isemirleri[f.id]; const g=f.durumGecmis||(eski&&eski.durumGecmis)||[{d:"Beklemede",t:f.giris||Date.now()}].concat(eski&&eski.durum!=="Beklemede"?[{d:eski.durum,t:eski.guncelleme||Date.now()}]:[]);
       if(!eski||eski.durum!==f.durum){ if(!g.length||g[g.length-1].d!==f.durum) g.push({d:f.durum,t:Date.now()}); } f.durumGecmis=g.slice(-20); }
     if(!hizli){
@@ -1718,9 +1731,10 @@ function aracHTML(){ const a=F, yeni=!a.id; const ies=yeni?[]:list("isemirleri")
   const inp=(k,l,t,im)=>`<label class="f">${l}<input id="a2-${k}" data-ar="${k}" value="${esc(k==="plaka"?plakaFmt(a[k]):(a[k]||""))}"${t?` type="${t}"`:""}${im?` inputmode="${im}"`:""}></label>`;
   const top=ies.filter(r=>KAPALI.includes(r.durum)).reduce((s,r)=>s+hesap(r.kalemler,r.indirim).genel,0);
   return `<div class="hd"><h2>${yeni?"Yeni araç":`<span class="plaka" style="font-size:22px">${esc(plakaFmt(a.plaka))}</span>`}</h2><button class="btn" data-act="kapat">Kapat</button></div>
-  <div class="fg">${inp("plaka","Plaka")}${inp("marka","Marka")}${inp("model","Model")}${inp("yil","Model yılı","","numeric")}${inp("sasi","Şasi no")}${inp("motor","Motor no")}${inp("renk","Renk")}${inp("km","Son kilometre","","numeric")}
+  <div class="fg">${inp("plaka","Plaka")}${inp("marka","Marka")}${inp("model","Model")}${inp("yil","Model yılı","","numeric")}${sasiAlanHTML("a2-sasi",'data-ar="sasi"',a.sasi)}${inp("motor","Motor no")}${inp("renk","Renk")}${inp("km","Son kilometre","","numeric")}
   <label class="f">Müşteri<select id="a2-mus" data-ar="musteriId"><option value="">Seçin</option>${list("musteriler").sort((x,y)=>String(x.ad).localeCompare(String(y.ad),"tr")).map(m=>`<option value="${esc(m.id)}"${m.id===a.musteriId?" selected":""}>${esc(m.ad)}${m.tel?" · "+esc(m.tel):""}</option>`).join("")}</select></label>
   <label class="f">Sonraki bakım tarihi<input type="date" id="a2-sbt" data-ar="sonrakiBakimTarih" value="${dInput(a.sonrakiBakimTarih)}"></label>${inp("sonrakiBakimKm","Sonraki bakım km","","numeric")}</div>
+  ${yeni?"":aracOzetHTML(a)}
   ${yeni?"":`<div class="sec"><h3>Servis geçmişi <span class="muted" style="font:500 14px var(--body)">${ies.length} kayıt · ${TL(top)}</span></h3><div class="list">${ies.map(isRow).join("")||`<div class="empty">Servis kaydı yok.</div>`}</div></div>`}
   <div class="actions"><div class="l">${yeni?"":`<button class="btn" data-act="isYeniArac">Bu araca iş emri aç</button><button class="btn danger yon-only" data-act="aracSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="aracKaydet">Kaydet</button></div>`;
 }
@@ -1732,6 +1746,7 @@ function stokHTML(){ const s=F, yeni=!s.id, hz=s.tur==="hizmet", dp=depolar();
   ${hz?"":`<span class="yon-only" style="display:contents">${inp("alis","Alış fiyatı (KDV hariç)","decimal")}</span>`}${inp("satis","Satış fiyatı (KDV dahil)","decimal")}
   <label class="f">KDV %<select id="s2-kdv" data-st="kdv">${KDVLER.map(v=>`<option value="${v}"${num(s.kdv)===v?" selected":""}>${v}</option>`).join("")}</select></label>
   ${hz?"":inp("birim","Birim","","Adet")+inp("kritik","Kritik seviye","decimal")}</div>
+  ${hz||yeni?"":(()=>{ const mu=muadiller(S.stok[s.id]||s); return mu.length?`<div class="sec"><h3>Muadil ürünler <span class="muted" style="font:500 14px var(--body)">aynı OEM numarası · ${mu.length}</span></h3><div class="list">${mu.map(x=>`<div class="row" tabindex="0" data-act="stokAc" data-id="${esc(x.id)}"><div class="lead" style="font-weight:700">${esc(x.kod||"-")}</div><div class="main"><div class="t1">${esc(x.ad)}</div><div class="t2">${esc(x.marka||"")}${x.marka?" · ":""}${depoOzet(x,"")}</div></div><div class="end"><b>${TL(x.satis)}</b></div></div>`).join("")}</div></div>`:""; })()}
   ${hz||yeni?"":tedAraHTML(s.oem?String(s.oem).split(/[ ,;]+/)[0]:(s.kod||""),[s.ad,s.marka,s.kategori].join(" "),"stok")}
   ${hz?"":`<p class="muted yon-only" style="font-size:13px">Birim kâr (KDV hariç): <b>${TL(kar)}</b>${num(s.alis)>0?` · %${NF.format(kar/num(s.alis)*100)}`:""}</p>`}
   ${hz?"":`<div class="sec"><h3>Depo miktarları</h3>${yeni?`<div class="fg">${dp.map((d,i)=>`<label class="f">${esc(d)} açılış miktarı<input id="s2-q-${i}" data-sq="${esc(d)}" value="${esc((s.miktar||{})[d]||"")}" inputmode="decimal"></label>`).join("")}</div>`:
@@ -1754,7 +1769,7 @@ let onayCb=null;
 function onay(msg,btn){ return new Promise(res=>{ onayCb=res; $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="onay-ov" style="z-index:30"><div class="sheet narrow" role="dialog" aria-modal="true"><h2 style="font-size:22px;margin-bottom:8px">Emin misiniz?</h2><p>${esc(msg)}</p><div class="actions"><button class="btn" data-act="onayHayir">Vazgeç</button><button class="btn pri" data-act="onayEvet">${esc(btn||"Evet")}</button></div></div></div>`); }); }
 function modalCiz(){
   if(!M){ $("#modal").innerHTML=""; document.body.style.overflow=""; return; }
-  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():"";
+  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():M==="paket"?paketHTML():"";
   const ov=$("#modal .ov:not(#onay-ov)"), sc=ov?ov.scrollTop:0;
   $("#modal").innerHTML=`<div class="ov" data-ovkapat="1"><div class="sheet${M==="satis"||M==="fis"||M==="kisayol"||M==="gider"||M==="sifre"||M==="randevu"||M==="ozet"?" narrow":""}" role="dialog" aria-modal="true">${html}</div></div>`;
   const nov=$("#modal .ov"); if(nov) nov.scrollTop=sc; document.body.style.overflow="hidden";
@@ -2098,12 +2113,12 @@ document.addEventListener("input",e=>{
     return; }
   if(d.al!==undefined&&F){ const [i,k]=d.al.split("."); if(F.kalemler[+i]) F.kalemler[+i][k]=t.value; alisToplamYenile(); return; }
   if(d.aks!==undefined){ const res=stokAra(t.value,8).filter(x=>x.tur!=="hizmet"), dd=$("#al-dd");
-    dd.innerHTML=res.length?`<div class="dd">${res.map(x=>`<div data-act="alisKalemEkle" data-id="${esc(x.id)}"><b>${esc(x.kod||"")}</b> ${esc(x.ad)} <small>${esc(F.depo)}: ${NF.format(num((x.miktar||{})[F.depo])).replace(/,00$/,"")} · alış ${TL(x.alis)}</small></div>`).join("")}</div>`:""; return; }
+    dd.innerHTML=res.length?`<div class="dd">${res.map(x=>`<div data-act="alisKalemEkle" data-id="${esc(x.id)}">${muadilEtiket(x)}<b>${esc(x.kod||"")}</b> ${esc(x.ad)} <small>${esc(F.depo)}: ${NF.format(num((x.miktar||{})[F.depo])).replace(/,00$/,"")} · alış ${TL(x.alis)}</small></div>`).join("")}</div>`:""; return; }
   if(d.tk!==undefined&&F){ const [i,k]=d.tk.split("."); if(F.teklifler&&F.teklifler[+i]) F.teklifler[+i][k]=t.value; return; }
   if(d.sp!==undefined&&F){ const [i,k]=d.sp.split("."); if(F.siparisler&&F.siparisler[+i]) F.siparisler[+i][k]=t.type==="date"?fromInput(t.value):t.value; return; }
   if(d.k!==undefined&&F){ const [i,k]=d.k.split("."); F.kalemler[+i][k]=t.value; isToplamYenile(); return; }
   if(d.ks!==undefined){ const res=stokAra(t.value,8), dd=$("#f-dd");
-    dd.innerHTML=res.length?`<div class="dd">${res.map(s=>`<div data-act="kalemEkle" data-id="${esc(s.id)}"><b>${esc(s.kod||"")}</b> ${esc(s.ad)} <small>${s.tur==="hizmet"?"İşçilik":esc(F.depo)+": "+NF.format(num((s.miktar||{})[F.depo])).replace(/,00$/,"")} · ${TL(s.satis)}</small></div>`).join("")}</div>`:""; return; }
+    dd.innerHTML=res.length?`<div class="dd">${res.map(s=>`<div data-act="kalemEkle" data-id="${esc(s.id)}">${muadilEtiket(s)}<b>${esc(s.kod||"")}</b> ${esc(s.ad)} <small>${depoOzet(s,F.depo)} · ${TL(s.satis)}</small></div>`).join("")}</div>`:""; return; }
   if(d.m!==undefined&&F){ F[d.m]=t.value; return; }
   if(d.ar!==undefined&&F){ F[d.ar]=t.type==="date"?fromInput(t.value):t.value; return; }
   if(d.st!==undefined&&F){ F[d.st]=t.value; return; }
@@ -2142,7 +2157,7 @@ document.addEventListener("change",e=>{
       if(!o||!COLS.some(c=>o[c])){ toast("Bu dosya bir yedek dosyasına benzemiyor"); return; }
       const say=COLS.reduce((s,c)=>s+Object.keys(o[c]||{}).length,0);
       if(!await onay(o.kaynak==="BizimHesap"?`BizimHesap aktarımı: ${Object.keys(o.stok||{}).length} ürün, ${Object.keys(o.musteriler||{}).length} müşteri, ${Object.keys(o.araclar||{}).length} araç programa eklenecek. Birkaç dakika sürebilir.`:`${say} kayıt geri yüklenecek. Aynı numaralı kayıtların üzerine yazılır.`,o.kaynak==="BizimHesap"?"Aktar":"Geri yükle")) return;
-      const isler=[]; for(const c of ["musteriler","araclar","stok","isemirleri","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler",...(YON()?["maliyet"]:[])]) for(const [id,v] of Object.entries(o[c]||{})) if(!(v.kaynak==="BizimHesap"&&S[c][id]&&S[c][id].kaynak==="BizimHesap")) isler.push([c,id,v]);
+      const isler=[]; for(const c of ["musteriler","araclar","stok","isemirleri","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler","paketler",...(YON()?["maliyet"]:[])]) for(const [id,v] of Object.entries(o[c]||{})) if(!(v.kaynak==="BizimHesap"&&S[c][id]&&S[c][id].kaynak==="BizimHesap")) isler.push([c,id,v]);
       let n=0, hata=null; IMPORT={n:0,say:isler.length}; render();
       const isci=async()=>{ while(isler.length&&!hata){ const [c,id,v]=isler.shift(); try{ await put(c,id,v); n++; IMPORT.n=n; if(n%20===0) renderSoon(); }catch(err){ hata=err; } } };
       await Promise.all([isci(),isci(),isci(),isci(),isci()]);
@@ -2167,7 +2182,423 @@ if("serviceWorker" in navigator&&location.protocol==="https:") navigator.service
       d.querySelector("button").onclick=()=>location.reload(); document.body.appendChild(d); } }catch(e){} };
   kontrol(); setInterval(kontrol,10*60000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) kontrol(); }); })();
 baslat();
-window.__test={vadeAnaliz,setAY:o=>{AY=o;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+
+/* =====================================================================
+   Araç kartı, şase okutma, bakım paketleri, OEM/muadil, depo stoğu,
+   bakım hatırlatma, fotoğrafla parça bulma
+   ===================================================================== */
+
+/* ---------- OEM anahtarları ve muadiller ---------- */
+const oemKey=s=>String(s||"").toUpperCase().replace(/[^0-9A-Z]/g,"");
+const _OEMC=new WeakMap();
+function oemAnahtarlar(st){
+  if(!st) return [];
+  const c=_OEMC.get(st); if(c&&c.src===st.oem) return c.k;
+  const k=new Set();
+  for(const p of String(st.oem||"").split(/[,;|\n\/]+/)){
+    const a=oemKey(p); if(a.length>=5&&/\d/.test(a)) k.add(a);
+    for(const w of p.split(/\s+/)){ const b=oemKey(w); if(b.length>=5&&/\d/.test(b)) k.add(b); }
+  }
+  const out=[...k]; _OEMC.set(st,{src:st.oem,k:out}); return out;
+}
+let OEMIDX={t:0,n:-1,m:null};
+function oemIndex(){
+  const L=list("stok");
+  if(OEMIDX.m&&OEMIDX.n===L.length&&Date.now()-OEMIDX.t<4000) return OEMIDX.m;
+  const m=new Map();
+  for(const s of L) for(const k of oemAnahtarlar(s)){ let a=m.get(k); if(!a) m.set(k,a=[]); a.push(s.id); }
+  OEMIDX={t:Date.now(),n:L.length,m}; return m;
+}
+function muadiller(st){
+  if(!st) return []; const ix=oemIndex(), ids=new Set();
+  for(const k of oemAnahtarlar(st)) for(const id of ix.get(k)||[]) if(id!==st.id) ids.add(id);
+  return [...ids].map(id=>S.stok[id]).filter(Boolean);
+}
+let STOK_MUADIL=new Set();
+const muadilEtiket=s=>STOK_MUADIL.has(s.id)?`<span class="etk-muadil">muadil</span> `:"";
+
+/* ---------- Depo stoğu ---------- */
+const adetYaz=n=>NF.format(num(n)).replace(/,00$/,"");
+function depoOzet(s,sec){
+  if(!s||s.tur==="hizmet") return "İşçilik";
+  return depolar().map(d=>{ const n=num((s.miktar||{})[d]), t=`${esc(d)}: ${adetYaz(n)}`;
+    return d===sec?`<b class="${n<=0?"late":""}">${t}</b>`:`<span class="${n>0?"":"muted"}">${t}</span>`; }).join(" · ");
+}
+function depoUyari(st,depo,adet){
+  if(!st||st.tur==="hizmet"||!depo) return;
+  const var_=num((st.miktar||{})[depo]); if(var_>=(adet||1)) return;
+  const baska=depolar().filter(d=>d!==depo&&num((st.miktar||{})[d])>0).map(d=>`${d}: ${adetYaz((st.miktar||{})[d])}`);
+  toast(`${st.ad}: ${depo} deposunda ${var_>0?"yalnızca "+adetYaz(var_)+" adet":"yok"}.${baska.length?" "+baska.join(", ")+" adet var.":""}`);
+}
+
+/* ---------- Şase (VIN) ---------- */
+const WMI={VF1:"Renault",VF2:"Renault",VF3:"Peugeot",VF7:"Citroën",VR3:"Peugeot",VR7:"Citroën",VR1:"DS",UU1:"Dacia",UU6:"Dacia",VF6:"Renault Trucks",
+  NMT:"Toyota",NM0:"Ford",NM4:"Fiat",NLH:"Hyundai",NLA:"Honda",NMB:"Mercedes-Benz",NL1:"Togg",NLR:"Otokar",NMA:"MAN",NM1:"Isuzu",
+  ZFA:"Fiat",ZFC:"Fiat",ZAR:"Alfa Romeo",ZLA:"Lancia",ZFF:"Ferrari",ZCF:"Iveco",ZHW:"Lamborghini",ZAM:"Maserati",
+  WVW:"Volkswagen",WV1:"Volkswagen",WV2:"Volkswagen",WVG:"Volkswagen",WAU:"Audi",WUA:"Audi",TRU:"Audi",TMB:"Škoda",VSS:"SEAT",
+  WBA:"BMW",WBS:"BMW",WBY:"BMW",WMW:"Mini",WDB:"Mercedes-Benz",WDD:"Mercedes-Benz",WDC:"Mercedes-Benz",WDF:"Mercedes-Benz",W1K:"Mercedes-Benz",W1N:"Mercedes-Benz",W1V:"Mercedes-Benz",W1T:"Mercedes-Benz",WP0:"Porsche",WP1:"Porsche",WMA:"MAN",
+  WF0:"Ford",W0L:"Opel",W0V:"Opel",VXK:"Opel",KMH:"Hyundai",KMF:"Hyundai",TMA:"Hyundai",MAL:"Hyundai",KNA:"Kia",KNE:"Kia",KND:"Kia",U5Y:"Kia",
+  JTD:"Toyota",JTE:"Toyota",JTN:"Toyota",JTM:"Toyota",JT1:"Toyota",JT2:"Toyota",SB1:"Toyota",VNK:"Toyota",JHM:"Honda",SHH:"Honda",SHS:"Honda",
+  JN1:"Nissan",SJN:"Nissan",VSK:"Nissan",JMZ:"Mazda",JM1:"Mazda",JS1:"Suzuki",JSA:"Suzuki",TSM:"Suzuki",VSE:"Suzuki",MA3:"Suzuki",
+  JMB:"Mitsubishi",JMY:"Mitsubishi",MMB:"Mitsubishi",YV1:"Volvo",YV4:"Volvo",SAL:"Land Rover",SAJ:"Jaguar",XTA:"Lada",LSJ:"MG",SDB:"MG",LJD:"Chery",LVV:"Chery",LGX:"BYD",LC0:"BYD"};
+const WMI2={JT:"Toyota",WD:"Mercedes-Benz",KN:"Kia",KM:"Hyundai",WB:"BMW",JN:"Nissan",JH:"Honda",JM:"Mazda",JS:"Suzuki",YV:"Volvo"};
+// 10. hanede model yılını güvenilir biçimde taşıyan üreticiler
+const VIN_YILLI=new Set(["WVW","WV1","WV2","WVG","WAU","WUA","TRU","TMB","VSS","WF0","NM0","KMH","KMF","TMA","NLH","MAL","KNA","KNE","KND","U5Y","JTD","JTE","JTN","JTM","JT1","JT2","SB1","NMT","VNK","JHM","SHH","SHS","NLA","JMZ","JM1","JS1","TSM","VSE","YV1","YV4","WP0","WP1","SAL","SAJ","JN1","SJN","NL1"]);
+const VIN_YIL_KOD="ABCDEFGHJKLMNPRSTVWXY123456789";
+const vinTemizle=s=>String(s||"").toUpperCase().replace(/O/g,"0").replace(/Q/g,"0").replace(/I/g,"1").replace(/[^A-Z0-9]/g,"");
+const vinGecerli=v=>/^[A-HJ-NPR-Z0-9]{17}$/.test(v);
+function vinCoz(ham){
+  const v=vinTemizle(ham); if(!vinGecerli(v)) return null;
+  const w=v.slice(0,3), marka=WMI[w]||WMI2[v.slice(0,2)]||"";
+  let yil=null;
+  if(VIN_YILLI.has(w)){ const i=VIN_YIL_KOD.indexOf(v[9]); if(i>=0){ const sinir=new Date().getFullYear()+1; yil=1980+i; while(yil+30<=sinir) yil+=30; } }
+  return {vin:v,marka,yil};
+}
+// Okunan metinden şase adaylarını çıkarır (OCR hataları için O→0, I→1 düzeltmesiyle)
+function vinAdaylar(metin){
+  const out=[], ekle=v=>{ if(vinGecerli(v)&&!out.includes(v)) out.push(v); };
+  const satirlar=String(metin||"").split(/\n+/).concat([String(metin||"")]);
+  for(const s of satirlar){
+    for(const parca of s.split(/[^A-Za-z0-9 \-]+/)){ const t=vinTemizle(parca); for(let i=0;i+17<=t.length;i++) ekle(t.slice(i,i+17)); }
+  }
+  return out.sort((a,b)=>(WMI[b.slice(0,3)]?1:0)-(WMI[a.slice(0,3)]?1:0));
+}
+// Şaseden marka ve model yılını boş alanlara yazar
+function vinUygula(o){
+  const c=vinCoz(o&&o.sasi); if(!c) return null;
+  o.sasi=c.vin; const dolan=[];
+  if(c.marka&&!String(o.marka||"").trim()){ o.marka=c.marka; dolan.push(c.marka); }
+  if(c.yil&&!String(o.yil||"").trim()){ o.yil=String(c.yil); dolan.push(c.yil+" model"); }
+  return Object.assign(c,{dolan});
+}
+function vinBilgiHTML(sasi){
+  const c=vinCoz(sasi); const t=vinTemizle(sasi);
+  if(!t) return "";
+  if(!c) return `<div class="muted" style="font-size:12px;margin-top:3px">${t.length} / 17 karakter${/[IOQ]/i.test(sasi)?" · şasede I, O, Q harfi olmaz":""}</div>`;
+  return `<div class="muted" style="font-size:12px;margin-top:3px">✓ Geçerli şase${c.marka?" · "+esc(c.marka):""}${c.yil?" · tahmini "+c.yil+" model":""}</div>`;
+}
+function sasiAlanHTML(id,attr,val){
+  return `<label class="f">Şasi no<span style="display:flex;gap:6px"><input id="${id}" ${attr} value="${esc(val||"")}" maxlength="21" autocapitalize="characters" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="sasiOkut">Okut</button></span><span id="${id}-bilgi">${vinBilgiHTML(val)}</span></label>`;
+}
+
+/* Kamerayla şase okuma: barkod varsa doğrudan, yoksa fotoğraftaki yazı okunur */
+let SASI=null, OCR_IS=null;
+function scriptYukle(src){ return new Promise((ok,no)=>{ const sc=document.createElement("script"); sc.src=src; sc.onload=ok; sc.onerror=()=>no(new Error("Kütüphane yüklenemedi (internet bağlantısını kontrol edin)")); document.head.appendChild(sc); }); }
+async function ocrOku(kaynak){
+  if(!window.Tesseract) await scriptYukle("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+  if(!OCR_IS){ OCR_IS=(async()=>{ const w=await Tesseract.createWorker("eng"); await w.setParameters({tessedit_char_whitelist:"ABCDEFGHJKLMNPRSTUVWXYZ0123456789 -"}); return w; })(); OCR_IS.catch(()=>{ OCR_IS=null; }); }
+  const w=await OCR_IS; const {data}=await w.recognize(kaynak); return data&&data.text||"";
+}
+function resimKanvas(src,maks){
+  const w0=src.videoWidth||src.naturalWidth||src.width, h0=src.videoHeight||src.naturalHeight||src.height;
+  const s=Math.min(1,(maks||1600)/Math.max(w0,h0)), c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(w0*s)); c.height=Math.max(1,Math.round(h0*s)); c.getContext("2d").drawImage(src,0,0,c.width,c.height); return c;
+}
+function griKanvas(c){ // yazı okumayı kolaylaştırmak için gri ve kontrastlı
+  const x=c.getContext("2d"), d=x.getImageData(0,0,c.width,c.height), p=d.data;
+  for(let i=0;i<p.length;i+=4){ let g=p[i]*.3+p[i+1]*.59+p[i+2]*.11; g=Math.max(0,Math.min(255,(g-128)*1.6+128)); p[i]=p[i+1]=p[i+2]=g; }
+  x.putImageData(d,0,0); return c;
+}
+function dosyadanResim(file){ return new Promise((ok,no)=>{ const u=URL.createObjectURL(file), i=new Image(); i.onload=()=>{ ok(i); setTimeout(()=>URL.revokeObjectURL(u),1000); }; i.onerror=()=>no(new Error("Fotoğraf açılamadı")); i.src=u; }); }
+async function barkodlardanVin(kaynak){
+  if(!("BarcodeDetector" in window)) return [];
+  try{ const desteklenen=await BarcodeDetector.getSupportedFormats(); const f=["code_39","code_128","data_matrix","qr_code","pdf417","aztec"].filter(x=>desteklenen.includes(x)); if(!f.length) return [];
+    const r=await new BarcodeDetector({formats:f}).detect(kaynak); return vinAdaylar((r||[]).map(x=>x.rawValue).join("\n")); }catch(e){ return []; }
+}
+function sasiKapat(){ if(!SASI) return; SASI.dur=true; try{ SASI.akis&&SASI.akis.getTracks().forEach(t=>t.stop()); }catch(e){} const o=$("#sasi-ov"); if(o) o.remove(); SASI=null; }
+function sasiSonuc(adaylar,not){
+  const el=$("#sasi-sonuc"); if(!el) return;
+  if(!adaylar.length){ el.innerHTML=`<div class="banner warn" style="margin-top:10px">${esc(not||"Şase numarası okunamadı.")} Işığı artırıp numarayı çerçevenin ortasına alarak tekrar deneyin ya da elle yazın.</div>`; return; }
+  const v=adaylar[0], c=vinCoz(v);
+  el.innerHTML=`<label class="f" style="margin-top:10px">Okunan şase (kontrol edin, gerekirse düzeltin)<input id="sasi-input" value="${esc(v)}" maxlength="17" autocapitalize="characters" style="font:700 18px ui-monospace,monospace;letter-spacing:1px"></label>
+    <div id="sasi-input-bilgi">${vinBilgiHTML(v)}</div>
+    ${adaylar.length>1?`<div class="hizli">${adaylar.slice(1,4).map(x=>`<button class="chip" data-act="sasiAday" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>`:""}
+    <div class="actions"><button class="btn pri" data-act="sasiKullan">Bu şaseyi kullan</button></div>`;
+  if(SASI){ SASI.dur=true; }
+}
+async function sasiFotoIsle(kaynak){
+  const d=$("#sasi-d"); if(d) d.textContent="Fotoğraftaki yazı okunuyor… (ilk seferde 10-20 saniye sürebilir)";
+  try{
+    const c=resimKanvas(kaynak,1800);
+    let ad=await barkodlardanVin(c);
+    if(!ad.length) ad=vinAdaylar(await ocrOku(griKanvas(c)));
+    if(d) d.textContent=ad.length?"Okundu.":"Okunamadı.";
+    sasiSonuc(ad);
+  }catch(e){ if(d) d.textContent=""; sasiSonuc([],e.message); }
+}
+async function sasiOkut(){
+  sasiKapat();
+  $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="sasi-ov" style="z-index:40"><div class="sheet narrow" role="dialog" aria-modal="true"><div class="hd"><h2>Şase numarası okut</h2><button class="btn" data-act="sasiKapat">Kapat</button></div>
+    ${KAMERA_VAR?`<video id="sasi-v" class="kamera-v" playsinline muted></video>`:""}
+    <p class="muted" id="sasi-d" style="margin:8px 0">Ruhsattaki, ön camın altındaki ya da kapı direğindeki şase numarasını çerçeveye alın. Barkodlu etiket kendiliğinden okunur; yazı için "Fotoğrafı oku"ya basın.</p>
+    <div class="toolbar" style="margin:0">${KAMERA_VAR?`<button class="btn pri" data-act="sasiFoto">Fotoğrafı oku</button>`:""}<label class="btn" style="cursor:pointer">Fotoğraf seç<input type="file" accept="image/*" id="sasi-dosya" style="display:none"></label></div>
+    <div id="sasi-sonuc"></div></div></div>`);
+  SASI={dur:false,akis:null};
+  if(!KAMERA_VAR) return;
+  const v=$("#sasi-v");
+  try{
+    const ak=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    if(!SASI){ ak.getTracks().forEach(t=>t.stop()); return; }
+    SASI.akis=ak; v.srcObject=ak; await v.play();
+    const tara=async()=>{ if(!SASI||SASI.dur) return; const ad=await barkodlardanVin(v); if(ad.length){ sasiSonuc(ad); return; } setTimeout(tara,350); };
+    tara();
+  }catch(e){ const d=$("#sasi-d"); if(d) d.textContent="Kamera açılamadı. Tarayıcıda kamera iznini verin ya da \"Fotoğraf seç\" ile çekin."; }
+}
+function sasiAlanlariYenile(c){
+  const pre=M==="arac"?"a2-":M==="randevu"?"r-":"f-";
+  const s=document.getElementById(M==="randevu"?"r-sasi":pre+"sasi"); if(s) s.value=F.sasi||"";
+  if(c&&M!=="randevu"){ const mk=document.getElementById(pre+"marka"), yl=document.getElementById(pre+"yil"); if(mk) mk.value=F.marka||""; if(yl) yl.value=F.yil||""; }
+  const b=document.getElementById((s&&s.id||"")+"-bilgi"); if(b) b.innerHTML=vinBilgiHTML(F.sasi);
+}
+
+/* ---------- Bakım tahmini (tarih ve km'ye göre) ---------- */
+let KMIDX={t:0,n:-1,m:null};
+function kmGecmisi(aracId){
+  const L=list("isemirleri");
+  if(!KMIDX.m||KMIDX.n!==L.length||Date.now()-KMIDX.t>3000){
+    const m=new Map();
+    for(const r of L){ if(!r.aracId||r.durum==="İptal"||!r.giris||!(num(r.km)>0)) continue; let a=m.get(r.aracId); if(!a) m.set(r.aracId,a=[]); a.push({t:r.giris,km:num(r.km)}); }
+    for(const a of m.values()) a.sort((x,y)=>x.t-y.t);
+    KMIDX={t:Date.now(),n:L.length,m};
+  }
+  return KMIDX.m.get(aracId)||[];
+}
+function gunlukKm(a){
+  const p=kmGecmisi(a.id); if(p.length<2) return 0;
+  const f=p[0], l=p[p.length-1], g=(l.t-f.t)/86400000;
+  return g>=20&&l.km>f.km?(l.km-f.km)/g:0;
+}
+function bakimTahmin(a){
+  let t=a.sonrakiBakimTarih||null, neden=t?"tarih":"";
+  const sk=num(a.sonrakiBakimKm), gk=gunlukKm(a);
+  if(sk>0){
+    const p=kmGecmisi(a.id), son=p.length?p[p.length-1]:null, sonKm=Math.max(num(a.km),son?son.km:0);
+    if(sonKm>=sk){ const s=son?son.t:Date.now(); if(!t||s<t){ t=s; neden="km"; } }
+    else if(gk>0&&son){ const kt=son.t+(sk-son.km)/gk*86400000; if(!t||kt<t){ t=kt; neden="km"; } }
+  }
+  return t?{t,neden,gk}:null;
+}
+function bakimListe(gun){
+  const sinir=Date.now()+gun*86400000, o=[];
+  for(const a of list("araclar")){ const b=bakimTahmin(a); if(b&&b.t<=sinir) o.push({a,b}); }
+  return o.sort((x,y)=>x.b.t-y.b.t);
+}
+function bakimSatir(x){
+  const a=x.a, b=x.b, m=S.musteriler[a.musteriId]||{}, now=Date.now(), gecti=b.t<now;
+  const msg=sablonDoldur(S.ayarlar.bakimSablon||DEF_AYAR.bakimSablon,{musteri:m.ad||"müşterimiz",plaka:plakaFmt(a.plaka),tarih:tarih(b.t),km:a.sonrakiBakimKm?NF.format(num(a.sonrakiBakimKm)).replace(/,00$/,"")+" km":""});
+  const wa=waLink(m.tel,msg,a.bakimHatirlatildi?"Tekrar hatırlat":"Hatırlat").replace('<a class="btn sm wa"',`<a data-bhat="${esc(a.id)}" class="btn sm wa"`);
+  return `<div class="row" tabindex="0" data-act="aracAc" data-id="${esc(a.id)}"><div class="lead"><span class="plaka">${esc(plakaFmt(a.plaka))}</span></div><div class="main"><div class="t1">${esc(m.ad||"-")} <span class="muted" style="font-weight:500">${esc([a.marka,a.model].filter(Boolean).join(" "))}</span></div>
+    <div class="t2"><span class="${gecti?"late":""}">${gecti?"Gecikti · ":""}${tarih(b.t)}${b.neden==="km"?" (km tahmini)":""}</span>${a.sonrakiBakimKm?" · "+esc(NF.format(num(a.sonrakiBakimKm)).replace(/,00$/,""))+" km":""}${a.bakimHatirlatildi?` · <span style="color:var(--ok)">hatırlatıldı ${tarih(a.bakimHatirlatildi)}</span>`:""}</div></div>
+    <div class="end" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${wa}<button class="btn sm" data-act="randevuArac" data-id="${esc(a.id)}">Randevu</button></div></div>`;
+}
+
+/* ---------- Araç kartı özeti ---------- */
+function aracParcaGecmisi(aracId,haric){
+  const o=[];
+  for(const r of list("isemirleri")){ if(r.aracId!==aracId||r.id===haric||r.durum==="İptal") continue;
+    for(const k of r.kalemler||[]) if(k.tip==="parca") o.push({t:r.giris,km:r.km,no:r.no,id:r.id,ad:k.ad,kod:k.kod,adet:k.adet}); }
+  return o.sort((a,b)=>(b.t||0)-(a.t||0));
+}
+function aracOzetHTML(a){
+  const ies=list("isemirleri").filter(r=>r.aracId===a.id&&r.durum!=="İptal").sort((x,y)=>(y.giris||0)-(x.giris||0));
+  const son=ies[0], gk=gunlukKm(a), b=bakimTahmin(a), top=ies.filter(r=>KAPALI.includes(r.durum)).reduce((s,r)=>s+hesap(r.kalemler,r.indirim).genel,0);
+  const pg=aracParcaGecmisi(a.id).slice(0,40), c=vinCoz(a.sasi);
+  return `<div class="tiles" style="margin-top:12px">
+    <div class="tile"><div class="k">Servis</div><div class="v">${ies.length}</div></div>
+    <div class="tile yon-only"><div class="k">Toplam harcama</div><div class="v">${TL(top)}</div></div>
+    <div class="tile"><div class="k">Son servis</div><div class="v" style="font-size:18px">${son?tarih(son.giris):"-"}</div>${son&&son.km?`<div class="t2">${esc(adetYaz(son.km))} km</div>`:""}</div>
+    <div class="tile"><div class="k">Günlük ortalama</div><div class="v" style="font-size:18px">${gk?Math.round(gk)+" km":"-"}</div>${gk?`<div class="t2">yılda ~${NF.format(Math.round(gk*365/1000)*1000).replace(/,00$/,"")} km</div>`:""}</div>
+    <div class="tile ${b&&b.t<Date.now()?"hl":""}"><div class="k">Sonraki bakım</div><div class="v" style="font-size:18px">${b?tarih(b.t):"-"}</div>${b&&b.neden==="km"?`<div class="t2">km'ye göre tahmin</div>`:""}</div>
+  </div>
+  ${c?`<p class="muted" style="font-size:13px;margin:4px 0 0">Şase: <b style="font-family:ui-monospace,monospace">${esc(c.vin)}</b>${c.marka?" · "+esc(c.marka):""}${c.yil?" · tahmini "+c.yil+" model":""}</p>`:""}
+  <div class="sec"><h3>Takılan parçalar <span class="muted" style="font:500 14px var(--body)">${pg.length} kalem</span></h3>${pg.length?`<div class="tw"><table><thead><tr><th>Tarih</th><th class="n">Km</th><th>Parça</th><th class="n">Adet</th><th>İş emri</th></tr></thead><tbody>${pg.map(x=>`<tr data-act="isAc" data-id="${esc(x.id)}" style="cursor:pointer"><td>${tarih(x.t)}</td><td class="n">${x.km?esc(adetYaz(x.km)):""}</td><td>${esc(x.ad)}${x.kod?` <span class="muted">${esc(x.kod)}</span>`:""}</td><td class="n">${esc(adetYaz(x.adet))}</td><td>${esc(x.no||"")}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Bu araca henüz parça takılmadı.</div>`}</div>`;
+}
+function isAracOzetHTML(){
+  if(!F||!F.aracId||!S.araclar[F.aracId]) return "";
+  const a=S.araclar[F.aracId], ies=list("isemirleri").filter(r=>r.aracId===a.id&&r.id!==F.id&&r.durum!=="İptal").sort((x,y)=>(y.giris||0)-(x.giris||0));
+  const son=ies[0], b=bakimTahmin(a), pg=aracParcaGecmisi(a.id,F.id).slice(0,5);
+  return `<div class="banner" style="margin:10px 0 0;background:var(--gray-soft);color:inherit;display:block">
+    <b>Araç kartı:</b> ${ies.length} önceki servis${son?` · son ${tarih(son.giris)}${son.km?", "+esc(adetYaz(son.km))+" km":""}`:""}${b?` · sonraki bakım <span class="${b.t<Date.now()?"late":""}">${tarih(b.t)}${b.neden==="km"?" (km tahmini)":""}</span>`:""}
+    ${pg.length?`<div class="muted" style="font-size:13px;margin-top:4px">Son takılanlar: ${pg.map(x=>esc(x.ad)+" ("+tarih(x.t)+")").join(", ")}</div>`:""}</div>`;
+}
+
+/* ---------- Bakım paketleri ---------- */
+let PAKET_IS=[], PAKET_DONUS=null;
+const paketKalemFiyat=k=>{ const st=k.stokId&&S.stok[k.stokId]; return st?num(st.satis):num(k.fiyat); };
+const paketTutar=p=>r2((p.kalemler||[]).reduce((t,k)=>t+num(k.adet||1)*paketKalemFiyat(k),0));
+const virgulListe=s=>String(s||"").split(/[,;\n]+/).map(x=>low(x).trim()).filter(Boolean);
+function paketUyum(p,marka,model){
+  const mk=virgulListe(p.marka), md=virgulListe(p.model), am=low(marka), ao=low(model);
+  if(!mk.length&&!md.length) return 1;
+  const mkOk=!mk.length||(am&&mk.some(x=>am.includes(x)||x.includes(am)));
+  const mdOk=!md.length||(ao&&md.some(x=>ao.includes(x)||x.includes(ao)));
+  if(mkOk&&mdOk) return md.length?3:2;
+  return 0;
+}
+const paketUyumYazi=p=>[p.marka,p.model].filter(x=>String(x||"").trim()).join(" · ")||"Tüm araçlar";
+function paketListeHTML(){
+  const P=list("paketler").sort((a,b)=>String(a.ad).localeCompare(String(b.ad),"tr"));
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Bakım paketleri <span class="sub">${P.length}</span></h2><button class="btn pri" data-act="paketYeni">Yeni paket</button></div>
+  <p class="muted" style="font-size:13px">İş emrinde "Parça ve işçilik" sekmesinden tek tıkla eklenir; parçalar stoktan düşer. Stoktaki ürünlerin fiyatı eklendiği andaki satış fiyatından alınır. Bakım aralığı girilirse sonraki bakım tarihi ve km'si kendiliğinden yazılır.</p>
+  <div class="list">${P.map(p=>`<div class="row" tabindex="0" data-act="paketAc" data-id="${esc(p.id)}"><div class="main"><div class="t1">${esc(p.ad)}</div><div class="t2">${esc(paketUyumYazi(p))} · ${(p.kalemler||[]).length} kalem${p.bakimKm?" · her "+esc(adetYaz(p.bakimKm))+" km":""}${p.bakimAy?" / "+esc(p.bakimAy)+" ay":""}</div></div><div class="end"><b>${TL(paketTutar(p))}</b></div></div>`).join("")||`<div class="empty">Henüz paket yok. "Yeni paket" ile ya da bir iş emrindeki parça ve işçiliklerden paket oluşturabilirsiniz.</div>`}</div></div>`;
+}
+function paketKalemHTML(){
+  const p=F; if(!(p.kalemler||[]).length) return `<div class="empty">Kalem yok. Stoktan arayın ya da serbest kalem ekleyin.</div>`;
+  return `<table class="kal"><thead><tr><th>Tür</th><th>Açıklama</th><th class="n">Adet</th><th class="n">Birim fiyat</th><th></th></tr></thead><tbody>${p.kalemler.map((k,i)=>{ const st=k.stokId&&S.stok[k.stokId];
+    return `<tr><td>${k.tip==="parca"?"Parça":"İşçilik"}</td>
+    <td>${st?`${esc(st.ad)}<div class="muted" style="font-size:12px">${esc(st.kod||"")} · ${depoOzet(st,"")}</div>`:`<input class="w-ad" id="pk-ad-${i}" data-pkk="${i}.ad" value="${esc(k.ad||"")}" aria-label="Açıklama">${k.stokId?`<div class="late" style="font-size:12px">stok kartı silinmiş</div>`:""}`}</td>
+    <td class="n"><input class="w-adet" id="pk-adet-${i}" data-pkk="${i}.adet" value="${esc(k.adet)}" inputmode="decimal" aria-label="Adet"></td>
+    <td class="n">${st?`${TL(st.satis)}<div class="muted" style="font-size:12px">stoktan</div>`:`<input class="w-fiyat" id="pk-fiyat-${i}" data-pkk="${i}.fiyat" value="${esc(k.fiyat)}" inputmode="decimal" aria-label="Birim fiyat">`}</td>
+    <td><button class="btn sm danger" data-act="pkSil" data-i="${i}" aria-label="Satırı sil">×</button></td></tr>`; }).join("")}</tbody></table>`;
+}
+function paketHTML(){
+  const p=F, yeni=!p.id, i=(k,l,ph,im)=>`<label class="f">${l}<input id="p-${k}" data-pk="${k}" value="${esc(p[k]||"")}"${ph?` placeholder="${esc(ph)}"`:""}${im?` inputmode="${im}"`:""} autocomplete="off"></label>`;
+  return `<div class="hd"><h2>${yeni?"Yeni bakım paketi":esc(p.ad)}</h2><button class="btn" data-act="paketKapat">Kapat</button></div>
+  <div class="fg">${i("ad","Paket adı","Küçük bakım (benzinli)")}${i("marka","Uygun markalar (boşsa tümü)","Fiat, Renault")}${i("model","Uygun modeller (boşsa tümü)","Egea, Clio")}${i("bakimKm","Bakım aralığı (km)","10000","numeric")}${i("bakimAy","Bakım aralığı (ay)","12","numeric")}</div>
+  <div class="sec"><h3>Kalemler <span class="toolbar" style="margin:0"><button class="btn sm" data-act="pkSerbest" data-tip="parca">Serbest parça</button><button class="btn sm" data-act="pkSerbest" data-tip="iscilik">İşçilik ekle</button></span></h3>
+    <div class="drop" style="max-width:560px"><input id="p-ks" data-pks="1" placeholder="Stoktan ekle: kod, ad ya da OEM" autocomplete="off"><div id="p-dd"></div></div>
+    <div class="tw" style="margin-top:10px" id="p-kal">${paketKalemHTML()}</div>
+    <p style="margin:8px 0 0">Bugünkü fiyatlarla toplam: <b id="p-tot">${TL(paketTutar(p))}</b></p></div>
+  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger yon-only" data-act="paketSil">Sil</button>`}</div><button class="btn" data-act="paketKapat">Vazgeç</button><button class="btn pri" data-act="paketKaydet">Kaydet</button></div>`;
+}
+function paketIsHTML(){
+  const P=list("paketler");
+  if(!P.length) return `<div class="muted" style="font-size:13px;margin-top:10px">Bakım paketi tanımlı değil. Stok → Paketler bölümünden ya da bu iş emrindeki kalemlerden paket oluşturabilirsiniz.${F.kalemler.length?` <button class="btn sm" data-act="paketIsten">Bu kalemlerden paket oluştur</button>`:""}</div>`;
+  const s=P.map(p=>({p,u:paketUyum(p,F.marka,F.model)})).filter(x=>x.u>0).sort((a,b)=>b.u-a.u||String(a.p.ad).localeCompare(String(b.p.ad),"tr"));
+  PAKET_IS=s.map(x=>x.p);
+  return `<div class="muted" style="font-size:13px;font-weight:600;margin-top:10px">Bakım paketleri${F.marka?` <span style="font-weight:500">· ${esc(F.marka)}${F.model?" "+esc(F.model):""} için uygun olanlar önde</span>`:""}</div>
+  <div class="hizli">${PAKET_IS.map((p,i)=>`<button class="chip${(F.paketler||[]).includes(p.id)?" on":""}" data-act="paketUygula" data-i="${i}" title="${esc((p.kalemler||[]).map(k=>{const st=k.stokId&&S.stok[k.stokId]; return (st?st.ad:k.ad)+" ×"+adetYaz(k.adet||1);}).join(", "))}">${s[i].u>1?"★ ":""}${esc(p.ad)}<small>${TL(paketTutar(p))}</small></button>`).join("")||`<span class="muted" style="font-size:13px">Bu araca uygun paket yok.</span>`}
+  ${F.kalemler.length?`<button class="chip" data-act="paketIsten" title="İş emrindeki parça ve işçiliklerle yeni paket">+ Bu kalemlerden paket</button>`:""}</div>`;
+}
+function paketBakimUygula(f){
+  const pb=f.paketBakim; if(!pb) return;
+  if(!pb.ayTamam&&num(pb.ay)>0){ const d=new Date(f.giris||Date.now()); d.setMonth(d.getMonth()+num(pb.ay)); f.sonrakiBakimTarih=gunBasi(d.getTime()); pb.ayTamam=true; }
+  if(!pb.kmTamam&&num(pb.km)>0&&num(f.km)>0){ f.sonrakiBakimKm=String(Math.round(num(f.km)+num(pb.km))); pb.kmTamam=true; }
+}
+
+/* ---------- Fotoğrafla parça bulma (yapay zekâ) ---------- */
+let FOTO=null;
+function fotoKapat(){ const o=$("#foto-ov"); if(o) o.remove(); FOTO=null; }
+function fotoAc(hedef){
+  fotoKapat(); FOTO={hedef,sonuc:[]};
+  $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="foto-ov" style="z-index:40"><div class="sheet narrow" role="dialog" aria-modal="true"><div class="hd"><h2>Fotoğrafla parça bul</h2><button class="btn" data-act="fotoKapat">Kapat</button></div>
+    <p class="muted" style="margin:0 0 10px">Parçanın net bir fotoğrafını çekin. Üzerinde numara ya da etiket varsa görünsün. Yapay zekâ parçayı tanır, stokta eşleşenleri listeler.</p>
+    <label class="btn pri" style="cursor:pointer">Fotoğraf çek / seç<input type="file" accept="image/*" capture="environment" id="foto-dosya" style="display:none"></label>
+    <div id="foto-sonuc"></div></div></div>`);
+}
+async function resimBase64(file,maks){ const img=await dosyadanResim(file); const c=resimKanvas(img,maks||1280); return {b64:c.toDataURL("image/jpeg",0.85).split(",")[1],url:c.toDataURL("image/jpeg",0.6)}; }
+function fotoStokEslestir(s){
+  const gor=new Set(), out=[];
+  const ekle=L=>{ for(const st of L) if(!gor.has(st.id)){ gor.add(st.id); out.push(st); } };
+  for(const k of s.oem||[]) ekle(stokAra(k,4));
+  for(const k of s.kelimeler||[]) ekle(stokAra(k,6));
+  if(s.parca) ekle(stokAra(s.parca,4));
+  if(FOTO&&FOTO.hedef!=="is") return out.slice(0,15);
+  return out.filter(x=>x.tur!=="hizmet").slice(0,15);
+}
+async function fotoIsle(file){
+  const el=$("#foto-sonuc"); if(!el||!FOTO) return;
+  if(!sb){ el.innerHTML=`<div class="banner warn" style="margin-top:10px">Bu özellik yalnızca bulut modunda çalışır.</div>`; return; }
+  el.innerHTML=`<p class="muted" style="margin-top:10px">Fotoğraf hazırlanıyor…</p>`;
+  try{
+    const r=await resimBase64(file,1280);
+    el.innerHTML=`<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><img src="${r.url}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:6px"><p class="muted" style="margin:0">Parça tanınıyor…</p></div>`;
+    const arac=FOTO.hedef==="is"&&F?{marka:F.marka,model:F.model,yil:F.yil}:{};
+    const {data,error}=await sb.functions.invoke("parca-tani",{body:{resim:r.b64,arac}});
+    if(error||!data||data.hata){ let m=(data&&data.hata)||"";
+      if(!m&&error){ try{ const j=await error.context.json(); m=j.hata||""; }catch(e){} m=m||error.message; }
+      throw new Error(m); }
+    const s=data.sonuc||{}, st=fotoStokEslestir(s); FOTO.sonuc=st;
+    const kod=(s.oem||[])[0]||"";
+    el.innerHTML=`<div style="display:flex;gap:10px;align-items:flex-start;margin-top:10px"><img src="${r.url}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:6px">
+      <div><div style="font-weight:700;font-size:17px">${esc(s.parca||"Tanınamadı")}</div><div class="muted" style="font-size:13px">${esc([s.kategori,s.marka?"Üretici: "+s.marka:"",s.eminlik?"Eminlik: "+s.eminlik:""].filter(Boolean).join(" · "))}</div>
+      ${s.aciklama?`<div style="font-size:13px;margin-top:4px">${esc(s.aciklama)}</div>`:""}${(s.oem||[]).length?`<div style="font-size:13px;margin-top:4px">Okunan numara: <b>${esc(s.oem.join(", "))}</b></div>`:""}</div></div>
+      <div class="sec"><h3>Stokta eşleşenler <span class="muted" style="font:500 14px var(--body)">${st.length}</span></h3><div class="list">${st.map((x,i)=>`<div class="row" tabindex="0" data-act="fotoSec" data-i="${i}"><div class="lead" style="font-weight:700">${esc(x.kod||"-")}</div><div class="main"><div class="t1">${muadilEtiket(x)}${esc(x.ad)}</div><div class="t2">${depoOzet(x,FOTO.hedef==="is"&&F?F.depo:FOTO.hedef==="satis"?UI.satisDepo:"")}</div></div><div class="end"><b>${TL(x.satis)}</b><div class="t2">${FOTO.hedef==="genel"?"Kartı aç":"Ekle"}</div></div></div>`).join("")||`<div class="empty">Stokta eşleşen ürün bulunamadı.</div>`}</div></div>
+      ${tedAraHTML(kod,[s.parca,(s.kelimeler||[]).join(" ")].join(" "),"foto")}
+      <label class="btn" style="cursor:pointer;margin-top:10px">Başka fotoğraf<input type="file" accept="image/*" capture="environment" id="foto-dosya" style="display:none"></label>`;
+  }catch(e){
+    const m=String(e.message||e);
+    el.innerHTML=`<div class="banner ${/ANTHROPIC_API_KEY/.test(m)?"warn":"bad"}" style="margin-top:10px">${/ANTHROPIC_API_KEY/.test(m)?"Yapay zekâ anahtarı henüz tanımlanmamış. Supabase → Edge Functions → Secrets bölümüne ANTHROPIC_API_KEY eklenince bu özellik çalışır.":"Parça tanınamadı: "+esc(m)}</div>
+      <label class="btn" style="cursor:pointer;margin-top:10px">Tekrar dene<input type="file" accept="image/*" capture="environment" id="foto-dosya" style="display:none"></label>`;
+  }
+}
+
+/* ---------- eylemler ---------- */
+Object.assign(ACT,{
+  sasiOkut:()=>sasiOkut(),
+  sasiKapat:()=>sasiKapat(),
+  sasiFoto:async()=>{ const v=$("#sasi-v"); if(!v||!v.videoWidth){ toast("Kamera henüz hazır değil"); return; } if(SASI) SASI.dur=true; await sasiFotoIsle(v); },
+  sasiAday:d=>{ const i=$("#sasi-input"); if(i){ i.value=d.v; const b=$("#sasi-input-bilgi"); if(b) b.innerHTML=vinBilgiHTML(d.v); } },
+  sasiKullan:()=>{ const i=$("#sasi-input"); const v=vinTemizle(i&&i.value); if(!vinGecerli(v)){ toast("Şase 17 karakter olmalı (I, O, Q harfi olmaz)"); return; }
+    sasiKapat(); if(!F) return; F.sasi=v; const c=M==="randevu"?null:vinUygula(F); sasiAlanlariYenile(c);
+    toast(c&&c.dolan.length?`Şase yazıldı · ${c.dolan.join(", ")} (kontrol edin)`:"Şase yazıldı"); },
+  paketYeni:()=>{ PAKET_DONUS=null; F={id:null,ad:"",marka:"",model:"",bakimKm:"",bakimAy:"",kalemler:[]}; M="paket"; modalCiz(); setTimeout(()=>{const e=$("#p-ad"); if(e) e.focus();},30); },
+  paketAc:d=>{ const p=S.paketler[d.id]; if(!p) return; PAKET_DONUS=null; F=JSON.parse(JSON.stringify(p)); F.kalemler=F.kalemler||[]; M="paket"; modalCiz(); },
+  paketIsten:()=>{ if(!F||M!=="is") return; const is=JSON.parse(JSON.stringify(F));
+    PAKET_DONUS={M:"is",F:is};
+    F={id:null,ad:"",marka:is.marka||"",model:is.model||"",bakimKm:"",bakimAy:"",kalemler:is.kalemler.map(k=>({tip:k.tip,stokId:k.stokId||null,kod:k.kod||"",ad:k.ad,adet:num(k.adet)||1,fiyat:num(k.fiyat),kdv:num(k.kdv)}))};
+    M="paket"; modalCiz(); setTimeout(()=>{const e=$("#p-ad"); if(e) e.focus();},30); },
+  paketKapat:()=>{ if(PAKET_DONUS){ const d=PAKET_DONUS; PAKET_DONUS=null; M=d.M; F=d.F; modalCiz(); } else kapat(); },
+  paketKaydet:async()=>{ const p=F; if(!String(p.ad||"").trim()){ toast("Paket adı girin"); const e=$("#p-ad"); if(e) e.focus(); return; }
+    if(!(p.kalemler||[]).length){ toast("En az bir kalem ekleyin"); return; }
+    const id=p.id||uid();
+    const kayit={id,ad:String(p.ad).trim(),marka:String(p.marka||"").trim(),model:String(p.model||"").trim(),bakimKm:String(p.bakimKm||"").trim(),bakimAy:String(p.bakimAy||"").trim(),
+      kalemler:p.kalemler.filter(k=>k.stokId||String(k.ad||"").trim()).map(k=>({tip:k.tip||"parca",stokId:k.stokId||null,kod:k.kod||"",ad:String(k.ad||"").trim(),adet:num(k.adet)||1,fiyat:num(k.fiyat),kdv:k.kdv==null?20:num(k.kdv)})),
+      olusturma:p.olusturma||Date.now()};
+    await put("paketler",id,kayit); toast("Paket kaydedildi"); ACT.paketKapat(); },
+  paketSil:async()=>{ if(!YON()){ toast("Bu işlem için yönetici yetkisi gerekir"); return; } if(!F.id) return;
+    if(!await onay(`"${F.ad}" paketi silinsin mi? Daha önce açılmış iş emirleri değişmez.`,"Sil")) return;
+    await del("paketler",F.id); toast("Paket silindi"); PAKET_DONUS=null; kapat(); },
+  pkSerbest:d=>{ F.kalemler.push({tip:d.tip,stokId:null,kod:"",ad:d.tip==="parca"?"":"İşçilik",adet:1,fiyat:0,kdv:20}); $("#p-kal").innerHTML=paketKalemHTML(); $("#p-tot").textContent=TL(paketTutar(F)); const e=document.getElementById("pk-ad-"+(F.kalemler.length-1)); if(e){e.focus();e.select();} },
+  pkEkle:d=>{ const st=S.stok[d.id]; if(!st) return; const v=F.kalemler.find(k=>k.stokId===st.id); if(v) v.adet=num(v.adet)+1;
+    else F.kalemler.push({tip:st.tur==="hizmet"?"iscilik":"parca",stokId:st.id,kod:st.kod||"",ad:st.ad,adet:1,fiyat:num(st.satis),kdv:st.kdv==null?20:num(st.kdv)});
+    $("#p-kal").innerHTML=paketKalemHTML(); $("#p-tot").textContent=TL(paketTutar(F)); const dd=$("#p-dd"); if(dd) dd.innerHTML=""; const ks=$("#p-ks"); if(ks){ks.value="";ks.focus();} },
+  pkSil:d=>{ F.kalemler.splice(+d.i,1); $("#p-kal").innerHTML=paketKalemHTML(); $("#p-tot").textContent=TL(paketTutar(F)); },
+  paketUygula:d=>{ const p=PAKET_IS[+d.i]; if(!p||!F) return; let silinmis=0;
+    for(const k of p.kalemler||[]){ const st=k.stokId?S.stok[k.stokId]:null, adet=num(k.adet)||1;
+      if(st){ const v=F.kalemler.find(x=>x.stokId===st.id); if(v) v.adet=num(v.adet)+adet; else F.kalemler.push({tip:st.tur==="hizmet"?"iscilik":"parca",stokId:st.id,kod:st.kod||"",ad:st.ad,adet,fiyat:num(st.satis),kdv:st.kdv==null?20:num(st.kdv),alis:num(st.alis)}); depoUyari(st,F.depo,adet); }
+      else { if(k.stokId) silinmis++; F.kalemler.push({tip:k.tip||"parca",stokId:null,kod:k.kod||"",ad:k.ad,adet,fiyat:num(k.fiyat),kdv:k.kdv==null?20:num(k.kdv),alis:0}); } }
+    F.paketler=[...new Set((F.paketler||[]).concat(p.id))];
+    if(num(p.bakimKm)||num(p.bakimAy)){ F.paketBakim={km:p.bakimKm,ay:p.bakimAy}; paketBakimUygula(F); }
+    modalCiz(); toast(`${p.ad} eklendi (${(p.kalemler||[]).length} kalem)${silinmis?` · ${silinmis} ürünün stok kartı silinmiş, serbest kalem olarak eklendi`:""}${F.paketBakim&&!F.paketBakim.kmTamam&&num(p.bakimKm)?" · kilometre girilince sonraki bakım km'si yazılır":""}`); },
+  aracF:d=>{ UI.aracF=d.v; if(view!=="araclar") location.hash="#araclar"; else render(); },
+  fotoAc:d=>fotoAc(d.hedef||"genel"),
+  fotoKapat:()=>fotoKapat(),
+  fotoSec:d=>{ if(!FOTO) return; const st=FOTO.sonuc[+d.i]; if(!st) return; const h=FOTO.hedef;
+    if(h==="is"&&F&&M==="is"){ kalemEkleStok(st); toast(st.ad+" eklendi"); fotoKapat(); }
+    else if(h==="satis"){ sepetEkle(st); fotoKapat(); render(); toast(st.ad+" sepete eklendi"); }
+    else { fotoKapat(); ACT.stokAc({id:st.id}); } }
+});
+
+/* ---------- olay dinleyicileri ---------- */
+document.addEventListener("input",e=>{
+  const t=e.target, d=t.dataset;
+  if(d.pk!==undefined&&F&&M==="paket"){ F[d.pk]=t.value; return; }
+  if(d.pkk!==undefined&&F&&M==="paket"){ const [i,k]=d.pkk.split("."); if(F.kalemler[+i]) F.kalemler[+i][k]=t.value; const tt=$("#p-tot"); if(tt) tt.textContent=TL(paketTutar(F)); return; }
+  if(d.pks!==undefined&&F&&M==="paket"){ const res=stokAra(t.value,8), dd=$("#p-dd");
+    dd.innerHTML=res.length?`<div class="dd">${res.map(s=>`<div data-act="pkEkle" data-id="${esc(s.id)}">${muadilEtiket(s)}<b>${esc(s.kod||"")}</b> ${esc(s.ad)} <small>${depoOzet(s,"")} · ${TL(s.satis)}</small></div>`).join("")}</div>`:""; return; }
+  if(t.id==="sasi-input"){ const b=$("#sasi-input-bilgi"); if(b) b.innerHTML=vinBilgiHTML(t.value); return; }
+  if(F&&(d.f==="sasi"||d.ar==="sasi"||(d.m==="sasi"&&M==="randevu"))){
+    const b=document.getElementById(t.id+"-bilgi"); if(b) b.innerHTML=vinBilgiHTML(t.value);
+    if(M!=="randevu"){ const v=vinTemizle(t.value); if(vinGecerli(v)){ const c=vinUygula(F); F.sasi=t.value; if(c&&c.dolan.length){ sasiAlanlariYenile(c); const s=document.getElementById(t.id); if(s) s.value=t.value; toast("Şaseden: "+c.dolan.join(", ")+" (kontrol edin)"); } } }
+  }
+});
+document.addEventListener("change",e=>{
+  const t=e.target;
+  if(t.id==="sasi-dosya"&&t.files&&t.files[0]){ const f=t.files[0]; t.value=""; if(SASI) SASI.dur=true; dosyadanResim(f).then(sasiFotoIsle).catch(err=>sasiSonuc([],err.message)); return; }
+  if(t.id==="foto-dosya"&&t.files&&t.files[0]){ const f=t.files[0]; t.value=""; fotoIsle(f); return; }
+});
+// Bakım hatırlatması gönderildi olarak işaretle
+document.addEventListener("click",e=>{ const a=e.target.closest&&e.target.closest("a[data-bhat]"); if(!a) return; const x=S.araclar[a.dataset.bhat]; if(x) put("araclar",x.id,Object.assign({},x,{bakimHatirlatildi:Date.now()})).then(renderSoon).catch(()=>{}); },true);
+// Esc: önce açık şase / fotoğraf penceresi, paket penceresi iş emrine döner
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape") return;
+  if(SASI||$("#sasi-ov")){ e.stopImmediatePropagation(); sasiKapat(); return; }
+  if($("#foto-ov")){ e.stopImmediatePropagation(); fotoKapat(); return; }
+  if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
+},true);
+
+window.__test={vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

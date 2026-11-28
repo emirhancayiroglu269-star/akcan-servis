@@ -17,3 +17,5 @@ verify_jwt = false
 verify_jwt = true
 [functions.randevu]
 verify_jwt = false
+[functions.parca-tani]
+verify_jwt = true

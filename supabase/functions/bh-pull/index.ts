@@ -105,7 +105,9 @@ Deno.serve(async (req) => {
           (!/tahsilat|ödeme/i.test(String(a.type || "") + String(a.note || "")) && String(a.note || "").includes(x.data.no)));
         for (const x of xs) if (x.data.no && faturali(x)) {
           x.data.bhFaturali = true;
-          await putDoc(x.col, x.id, x.data);
+          // Yalnızca faturalı işareti yazılır; kaydın geri kalanına (ve süren gönderime) dokunulmaz
+          const { error } = await sb.rpc("akcan_bh_yama", { p_col: x.col, p_id: x.id, p_sahip: "bh-pull", p_guncelleme: null, p_yama: { bhFaturali: true }, p_birak: false });
+          if (error) throw new Error("faturalı işareti yazılamadı: " + error.message);
         }
       } catch (e) {
         const m = (e as Error).message; not.push("ekstre: " + m);

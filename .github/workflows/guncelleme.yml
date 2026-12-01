@@ -52,7 +52,7 @@ jobs:
       PROJE: amtgrdyongsmkrfdmhgq
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 2 }
+        with: { fetch-depth: 0 }
       - name: Değişen fonksiyonları bul
         id: bul
         run: |
@@ -61,7 +61,10 @@ jobs:
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.hepsi }}" = "true" ]; then
             LISTE=$(ls supabase/functions)
           else
-            LISTE=$(git diff --name-only HEAD~1 HEAD -- supabase/functions | cut -d/ -f3 | sort -u)
+            # Bir gönderimde birden çok commit olabilir: gönderim öncesi ile sonrası karşılaştırılır
+            ONCE="${{ github.event.before }}"
+            if [ -z "$ONCE" ] || ! git cat-file -e "$ONCE^{commit}" 2>/dev/null; then ONCE=HEAD~1; fi
+            LISTE=$(git diff --name-only "$ONCE" HEAD -- supabase/functions | cut -d/ -f3 | sort -u)
             # Ortak dosya değiştiyse hepsini dağıt
             if echo "$LISTE" | grep -qx "_shared"; then LISTE=$(ls supabase/functions); fi
           fi

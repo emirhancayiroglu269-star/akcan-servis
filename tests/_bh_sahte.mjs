@@ -1,10 +1,10 @@
 // Sahte BizimHesap + sahte veritabanı (yalnızca testler için). Gerçek BizimHesap'a ya da
 // Supabase'e hiçbir istek gitmez. bh-push bu modülle derlenir (bkz. t30-bh-mukerrer.test.js).
-export const durum = { docs: new Map(), bh: [], hata: null, gecikme: 0, kesinti: null, guidSay: 0 };
+export const durum = { docs: new Map(), bh: [], hata: null, gecikme: 0, kesinti: null, guidSay: 0, ulasmadi: null, yamaHata: null, kilitSureMs: null, bhGecikme: null };
 const anahtar = (c, i) => c + "/" + i;
 const kopya = (o) => (o == null ? o : JSON.parse(JSON.stringify(o)));
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
-export function sifirla() { durum.docs.clear(); durum.bh = []; durum.hata = null; durum.gecikme = 0; durum.kesinti = null; durum.guidSay = 0; }
+export function sifirla() { durum.docs.clear(); durum.bh = []; durum.hata = null; durum.gecikme = 0; durum.kesinti = null; durum.guidSay = 0; durum.ulasmadi = null; durum.yamaHata = null; durum.kilitSureMs = null; durum.bhGecikme = null; }
 export function koy(col, id, data) { durum.docs.set(anahtar(col, id), kopya({ ...data, id })); }
 export function al(col, id) { return kopya(durum.docs.get(anahtar(col, id)) || null); }
 // Programın (giriş yapmış kullanıcı) yazımı: akcan_bh_alan_koru tetikleyicisinin aynısı uygulanır
@@ -30,6 +30,9 @@ export function bhTarih(ms) { return new Date((ms || Date.now()) + 3 * 3600000).
 
 async function bhIstek(path, body) {
   if (durum.gecikme) await bekle(durum.gecikme);
+  // "Ulaşmadı": istek BizimHesap'a hiç ulaşmadan zaman aşımına uğradı (BizimHesap'ta kayıt yok)
+  if (durum.ulasmadi && durum.ulasmadi.test(path)) { durum.ulasmadi = null; throw new Error("zaman aşımı (istek ulaşmadı)"); }
+  if (durum.bhGecikme && durum.bhGecikme.yol.test(path)) { const g = durum.bhGecikme; durum.bhGecikme = null; await bekle(g.ms); }
   if (durum.hata && durum.hata.yol.test(path)) { const h = durum.hata; if (!h.kalan || --h.kalan === 0) durum.hata = null; throw new Error(h.mesaj); }
   const guid = "G" + (++durum.guidSay);
   durum.bh.push({ path, body: kopya(body), guid });
@@ -53,11 +56,12 @@ function rpc(ad, p) {
       if (!d) return { data: null, error: null };
       const kl = d.bhKilit;
       if (kl && typeof kl === "object" && Number(kl.bitis) >= simdi && kl.sahip !== p.p_sahip) return { data: null, error: null };
-      d.bhKilit = { sahip: p.p_sahip, bitis: simdi + p.p_sure_sn * 1000 }; d.bhSon = simdi;
+      d.bhKilit = { sahip: p.p_sahip, bitis: simdi + (durum.kilitSureMs ?? p.p_sure_sn * 1000) }; d.bhSon = simdi;
       return { data: kopya(d), error: null };
     }
     if (ad === "akcan_bh_yama") {
       if (!d) return { data: null, error: null };
+      if (durum.yamaHata && durum.yamaHata(p)) return { data: null, error: { message: "veritabanı yazımı başarısız (sahte)" } };
       let y = kopya(p.p_yama);
       if (String(d.guncelleme ?? null) !== String(p.p_guncelleme ?? null) && !(d.guncelleme == null && p.p_guncelleme == null)) {
         for (const x of ["bhAktarildi", "bhDegisti", "tahsilatlar", "odemeler", "bhBekleyen"]) delete y[x];

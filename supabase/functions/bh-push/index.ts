@@ -44,8 +44,10 @@ async function yama(col: string, r: Rec, p: Rec, birak = false) {
 }
 // BizimHesap'a gitmeden önce niyeti kaydet; yanıt gelince sil
 async function niyetli<T>(col: string, r: Rec, anahtar: string, is: () => Promise<T>): Promise<T> {
-  r.bhYarim = [...(r.bhYarim || []).filter((x: string) => x !== anahtar), anahtar];
-  await yama(col, r, { bhYarim: r.bhYarim });
+  const onceki = r.bhYarim || [];
+  r.bhYarim = [...onceki.filter((x: string) => x !== anahtar), anahtar];
+  // Niyet yazılamazsa BizimHesap'a hiç gidilmez (ve bellekteki niyet geri alınır)
+  try { await yama(col, r, { bhYarim: r.bhYarim }); } catch (e) { r.bhYarim = onceki; throw e; }
   const sonuc = await is();
   r.bhYarim = (r.bhYarim || []).filter((x: string) => x !== anahtar);
   return sonuc;

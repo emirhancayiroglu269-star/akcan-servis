@@ -100,6 +100,38 @@ const sahte = path.join(__dirname, "_bh_sahte.mjs");
   r = S.al("satislar", "S2");
   ok("   'Yeniden gönder' sonrası tam bir kez gönderilir", fatura() === 2 && !!r.bhGuid && !r.bhUyari && !r.bhYenidenGonder);
 
+  // 8c) İstek BizimHesap'a hiç ulaşmadan zaman aşımı: yine otomatik tekrar YOK (BizimHesap'ta olup olmadığı bilinemez)
+  await kur(); S.koy("satislar", "S6", { no: "STS-261201-06", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", tip: "parca", ad: "Yağ filtresi", adet: 1, fiyat: 100, kdv: 20 }], indirim: 0, tahsilatlar: [], iptal: false, bhAktarildi: false, guncelleme: 100 });
+  S.durum.ulasmadi = /addinvoice/;
+  await B.isle("satislar", "S6");
+  for (let i = 0; i < 3; i++) { S.programYazar("satislar", "S6", { ...S.al("satislar", "S6"), bhAktarildi: false }); await B.isle("satislar", "S6"); await tarama(); }
+  ok("8c. istek ulaşmadan zaman aşımı: manuel doğrulama olmadan hiç fatura açılmaz", fatura() === 0 && /yarıda kaldı/.test(S.al("satislar", "S6").bhUyari || ""), tumIstekler() || "istek yok");
+  // 8d) Niyet kaydı veritabanına yazılamazsa BizimHesap'a hiç istek gitmez
+  await kur(); S.koy("satislar", "S7", { no: "STS-261201-07", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", tip: "parca", ad: "Yağ filtresi", adet: 1, fiyat: 100, kdv: 20 }], indirim: 0, tahsilatlar: [], iptal: false, bhAktarildi: false, guncelleme: 100 });
+  S.durum.yamaHata = (p) => p.p_yama && Array.isArray(p.p_yama.bhYarim) && p.p_yama.bhYarim.includes("belge");
+  S.durum.kilitSureMs = 20; // veritabanı hatasında kilit bırakılamaz; süresi dolunca yeniden denenir
+  await B.isle("satislar", "S7");
+  ok("8d. 'gönderiliyor' kaydı yazılamazsa BizimHesap'a istek gitmez", fatura() === 0, tumIstekler() || "istek yok");
+  S.durum.yamaHata = null; await new Promise((x) => setTimeout(x, 40)); S.durum.kilitSureMs = null;
+  await B.isle("satislar", "S7");
+  ok("    veritabanı düzelince normal şekilde tek fatura", fatura() === 1);
+  // 8e) BizimHesap faturayı açtı, ama sonucu veritabanına yazılamadı (fonksiyon çöktü gibi): tekrar yok
+  await kur(); S.koy("satislar", "S8", { no: "STS-261201-08", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", tip: "parca", ad: "Yağ filtresi", adet: 1, fiyat: 100, kdv: 20 }], indirim: 0, tahsilatlar: [], iptal: false, bhAktarildi: false, guncelleme: 100 });
+  S.durum.yamaHata = (p) => p.p_yama && "bhGuid" in p.p_yama;
+  S.durum.kilitSureMs = 20;
+  await B.isle("satislar", "S8");
+  S.durum.yamaHata = null; await new Promise((x) => setTimeout(x, 40)); S.durum.kilitSureMs = null;
+  for (let i = 0; i < 3; i++) { S.programYazar("satislar", "S8", { ...S.al("satislar", "S8"), bhAktarildi: false }); await B.isle("satislar", "S8"); }
+  ok("8e. fatura açıldı ama sonuç kaydedilemedi: tekrar gönderilmez, uyarı verilir", fatura() === 1 && /yarıda kaldı/.test(S.al("satislar", "S8").bhUyari || ""), tumIstekler());
+  // 8f) BizimHesap çok yavaş: kilit süresi doldu, ikinci gönderim kilidi aldı → yine ikinci fatura yok
+  await kur(); S.koy("satislar", "S9", { no: "STS-261201-09", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", tip: "parca", ad: "Yağ filtresi", adet: 1, fiyat: 100, kdv: 20 }], indirim: 0, tahsilatlar: [], iptal: false, bhAktarildi: false, guncelleme: 100 });
+  S.durum.kilitSureMs = 30; S.durum.bhGecikme = { yol: /addinvoice/, ms: 120 };
+  const yavas = B.isle("satislar", "S9");
+  await new Promise((x) => setTimeout(x, 60));
+  const ikinci = await B.isle("satislar", "S9");
+  await yavas; S.durum.kilitSureMs = null;
+  ok("8f. kilit süresi dolsa bile ikinci gönderim fatura açmaz", fatura() === 1, ikinci);
+
   // 9) Tahsilat yanıtı kayboldu: tahsilat tekrarlanmaz
   await kur(); S.koy("satislar", "S3", { no: "STS-261201-03", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", tip: "parca", ad: "Yağ filtresi", adet: 1, fiyat: 100, kdv: 20 }], indirim: 0,
     tahsilatlar: [{ t: 9, tutar: 100, yontem: "Nakit", kasaId: "K1" }], iptal: false, bhAktarildi: false, guncelleme: 100 });

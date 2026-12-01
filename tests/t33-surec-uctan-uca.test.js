@@ -63,7 +63,7 @@ const out=[]; const ok=(ad,c,det)=>{ out.push((c?'OK  ':'HATA')+' '+ad+(det?' ::
  T.setF(JSON.parse(JSON.stringify(S.isemirleri[ie.id])),'is'); T.getF().durum='Teslim Edildi'; await A.isKaydet(); await sleep(150);
  const ie3=S.isemirleri[ie.id];
  ok('Teslim Edildi: stok ikinci kez düşmedi', S.stok.P1.miktar.Sultanbeyli===4&&S.stok.P2.miktar.Sultanbeyli===6);
- out.push('BİLGİ BH-sonrası durum değişikliği: bhAktarildi='+ie3.bhAktarildi+' bhDegisti='+ie3.bhDegisti+' bhGuid='+ie3.bhGuid+' -> bh-push yeniden addinvoice çağırır');
+ out.push('BİLGİ BH-sonrası durum değişikliği: bhAktarildi='+ie3.bhAktarildi+' bhDegisti='+ie3.bhDegisti+' bhGuid='+ie3.bhGuid+' -> içerik aynı olduğundan bh-push faturayı yeniden göndermez, yalnızca tahsilatı eşitler (bkz. t30)');
  // tahsilat ekleme
  T.setF(JSON.parse(JSON.stringify(ie3)),'is'); await sleep(10);
  const F=T.getF(); F.tahsilatlar.push({t:Date.now(),tutar:hi.genel,yontem:'Nakit',kasaId:''}); await A.isKaydet(); await sleep(150);

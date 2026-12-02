@@ -34,11 +34,11 @@ select
 select col, count(*) as degisen, max(updated_at) as son
 from docs where updated_at > now() - interval '15 minutes' group by col order by col;
 
--- (D) Güvenlik, 010 ve 011 nesneleri (yeni_fonksiyon_sayisi: 010 sonrası 3, 011 sonrası 4)
+-- (D) Güvenlik, 010, 011 ve 012 nesneleri (yeni_fonksiyon_sayisi: 010 sonrası 3, 011 sonrası 4, 012 sonrası 5)
 select
   (select count(*) from docs where col='ayarlar' and id='kullanicilar') as kullanici_listesi,
   (select string_agg(k->>'eposta' || ':' || (k->>'rol'), ', ') from docs d, jsonb_array_elements(d.data->'liste') k where d.col='ayarlar' and d.id='kullanicilar') as kullanicilar,
-  (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('akcan_bh_kilit_al','akcan_bh_yama','akcan_bh_alan_koru','akcan_bh_yetki_koru')) as yeni_fonksiyon_sayisi,
+  (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('akcan_bh_kilit_al','akcan_bh_yama','akcan_bh_alan_koru','akcan_bh_yetki_koru','akcan_tahsilat_koru')) as yeni_fonksiyon_sayisi,
   (select string_agg(tgname, ', ' order by tgname) from pg_trigger where tgrelid='public.docs'::regclass and not tgisinternal) as tetikleyiciler,
   (select count(*) from docs where data ? 'bhKilit' and jsonb_typeof(data->'bhKilit')='object') as acik_kilit,
   (select count(*) from docs where jsonb_array_length(coalesce(data->'bhYarim','[]'))>0) as yarim_kalan_gonderim,

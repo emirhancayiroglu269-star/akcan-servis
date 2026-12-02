@@ -36,6 +36,7 @@ const DEGISTI_UYARI_TASLAK = "Belge BizimHesap'a gönderildikten sonra programda
 const DEGISTI_UYARI_FATURA = "Belge BizimHesap'ta faturalaştırıldıktan sonra programda değişti; ikinci fatura açılmadı. Faturayı BizimHesap'ta elle düzeltin.";
 const FATURALI_YENIDEN = "Faturalaşmış belge programdan yeniden gönderilemez; BizimHesap'taki fatura olduğu gibi duruyor. Gerekirse BizimHesap'ta elle düzeltin.";
 const FATURALI_IPTAL = "Faturalaşmış belge programda iptal edildi ama BizimHesap'taki fatura ve tahsilatlar otomatik iptal edilmedi. İade/iptal işlemini BizimHesap'ta elle yapın.";
+const FATURALI_TAHSILAT = "Faturalaşmış belgenin BizimHesap'a gitmiş bir tahsilatı/ödemesi programda silinmiş veya değiştirilmiş görünüyor. BizimHesap'ta hiçbir tahsilat iptal edilmedi ve yeni tahsilat gönderilmedi; düzeltmeyi BizimHesap'ta elle yapın.";
 const FATURALI_ACILDI = "Faturalaşmış iş emri programda yeniden açıldı; BizimHesap'taki fatura olduğu gibi duruyor. Gerekirse BizimHesap'ta elle düzeltin.";
 
 // "Yeniden gönder" isteği (Y-1): yalnızca faturalaşmamış belgede ve çözülecek bir uyarı ya da yarım gönderim
@@ -153,17 +154,30 @@ async function satisGonder(col: string, r: Rec) {
   const anahtar = (t: Rec) => `${t.t}|${num(t.tutar)}|${t.yontem}`;
   const istenen = aktif ? (r.tahsilatlar || []).filter((t: Rec) => t.yontem !== "Veresiye" && num(t.tutar) > 0) : [];
   const istenenSet = new Set(istenen.map(anahtar));
+  // K-1: faturalaşmış (açık) belgede gönderilmiş tahsilat programda silinmiş/değişmiş görünüyorsa hiçbir tahsilat
+  // iptal edilmez ve bu turda yeni tahsilat da gönderilmez (düzeltme = eski iptal + yeni ekleme çift tahsilat olmasın)
+  const faturaliTahsilatSorunu = !faturaliKapali && !!r.bhFaturali && gonderilen.some((g) => !istenenSet.has(g.anahtar));
+  if (faturaliTahsilatSorunu) uyarilar.push(FATURALI_TAHSILAT);
+  const iptalEdilen: Rec[] = r.bhIptalEdilenTahsilat || [];
   const kalan: Rec[] = [];
   for (const g of gonderilen) {
     // Faturalaşmış belgenin gönderilmiş tahsilatları otomatik iptal edilmez
-    if (istenenSet.has(g.anahtar) || faturaliKapali) { kalan.push(g); continue; }
+    if (istenenSet.has(g.anahtar) || faturaliKapali || faturaliTahsilatSorunu) { kalan.push(g); continue; }
+    if (iptalEdilen.some((x) => x.guid === g.guid)) {
+      // Bu tahsilat daha önce iptal edilmiş: ikinci kez iptal isteği gönderilmez
+      r.bhGonderilenTahsilat = (r.bhGonderilenTahsilat || []).filter((x: Rec) => x.guid !== g.guid);
+      await yama(col, r, { bhGonderilenTahsilat: r.bhGonderilenTahsilat });
+      continue;
+    }
     if (yarim.includes("tahsilat-iptal:" + g.guid)) { kalan.push(g); uyarilar.push(YARIM_UYARI); continue; }
     await niyetli(col, r, "tahsilat-iptal:" + g.guid, () => bhPostFirm("/document/CancelCollection", { guid: g.guid }));
+    iptalEdilen.push({ anahtar: g.anahtar, guid: g.guid, zaman: Date.now() });
+    r.bhIptalEdilenTahsilat = iptalEdilen;
     r.bhGonderilenTahsilat = (r.bhGonderilenTahsilat || []).filter((x: Rec) => x.guid !== g.guid);
-    await yama(col, r, { bhGonderilenTahsilat: r.bhGonderilenTahsilat, bhYarim: r.bhYarim });
+    await yama(col, r, { bhGonderilenTahsilat: r.bhGonderilenTahsilat, bhIptalEdilenTahsilat: iptalEdilen, bhYarim: r.bhYarim });
   }
   const kalanSet = new Set(kalan.map((g) => g.anahtar));
-  for (const t of istenen) {
+  for (const t of (faturaliTahsilatSorunu ? [] : istenen)) {
     const a = anahtar(t);
     if (kalanSet.has(a)) continue;
     if (yarim.includes("tahsilat:" + a)) { uyarilar.push("Bir tahsilatın BizimHesap'a gönderimi yarıda kaldı. BizimHesap'ta kontrol edin; yoksa programda 'Yeniden gönder' deyin."); continue; }
@@ -290,14 +304,20 @@ async function alisGonder(r: Rec) {
   const istenen = r.iptal ? [] : (r.odemeler || []).filter((o: Rec) => num(o.tutar) > 0);
   const anahtar = (o: Rec) => `${o.t}|${num(o.tutar)}|${o.yontem}`;
   const ist = new Set(istenen.map(anahtar)); const kalan: Rec[] = [];
+  const faturaliOdemeSorunu = !faturaliKapali && !!r.bhFaturali && gonderilen.some((g) => !ist.has(g.anahtar));
+  if (faturaliOdemeSorunu) uyarilar.push(FATURALI_TAHSILAT);
+  const iptalEdilen: Rec[] = r.bhIptalEdilenOdeme || [];
   for (const g of gonderilen) {
-    if (ist.has(g.anahtar) || faturaliKapali) { kalan.push(g); continue; }
+    if (ist.has(g.anahtar) || faturaliKapali || faturaliOdemeSorunu) { kalan.push(g); continue; }
+    if (iptalEdilen.some((x) => x.guid === g.guid)) continue; // daha önce iptal edilmiş: ikinci istek yok
     if (yarim.includes("odeme-iptal:" + g.guid)) { kalan.push(g); uyarilar.push(YARIM_UYARI); continue; }
     await niyetli("alislar", r, "odeme-iptal:" + g.guid, () => bhPostFirm("/document/CancelCollection", { guid: g.guid }));
-    await yama("alislar", r, { bhGonderilenOdeme: [...kalan, ...gonderilen.slice(gonderilen.indexOf(g) + 1)], bhYarim: r.bhYarim });
+    iptalEdilen.push({ anahtar: g.anahtar, guid: g.guid, zaman: Date.now() });
+    r.bhIptalEdilenOdeme = iptalEdilen;
+    await yama("alislar", r, { bhGonderilenOdeme: [...kalan, ...gonderilen.slice(gonderilen.indexOf(g) + 1)], bhIptalEdilenOdeme: iptalEdilen, bhYarim: r.bhYarim });
   }
   const ks = new Set(kalan.map((g) => g.anahtar));
-  for (const o of istenen) {
+  for (const o of (faturaliOdemeSorunu ? [] : istenen)) {
     const a = anahtar(o);
     if (ks.has(a)) continue;
     if (yarim.includes("odeme:" + a)) { uyarilar.push(YARIM_UYARI); continue; }
@@ -368,8 +388,8 @@ async function stokGonder(s: Rec) {
 
 // Sunucunun kayda geri yazdığı alanlar (geri kalanına dokunulmaz)
 const YAZILAN: Record<string, string[]> = {
-  satislar: ["bhGuid", "bhUrl", "bhFaturali", "bhGonderim", "bhBelgeOzet", "bhYarim", "bhUyari", "bhYenidenGonder", "bhGonderilenTahsilat", "tahsilatlar", "bhAktarildi", "bhDegisti", "bhHata"],
-  alislar: ["bhGuid", "bhFaturali", "bhGonderim", "bhBelgeOzet", "bhYarim", "bhUyari", "bhYenidenGonder", "bhGonderilenOdeme", "odemeler", "bhAktarildi", "bhHata"],
+  satislar: ["bhGuid", "bhUrl", "bhFaturali", "bhGonderim", "bhBelgeOzet", "bhYarim", "bhUyari", "bhYenidenGonder", "bhGonderilenTahsilat", "bhIptalEdilenTahsilat", "tahsilatlar", "bhAktarildi", "bhDegisti", "bhHata"],
+  alislar: ["bhGuid", "bhFaturali", "bhGonderim", "bhBelgeOzet", "bhYarim", "bhUyari", "bhYenidenGonder", "bhGonderilenOdeme", "bhIptalEdilenOdeme", "odemeler", "bhAktarildi", "bhHata"],
   musteriler: ["bhId", "bhKod", "kaynak", "bhAktarildi", "bhGonderilenOdemeler", "bhYarim", "bhUyari", "bhYenidenGonder", "odemeler", "bhBekleyen", "bhHata"],
   tedarikciler: ["bhGonderilenOdemeler", "bhYarim", "bhUyari", "bhYenidenGonder", "odemeler", "bhBekleyen", "bhHata"],
   stok: ["kaynak", "bhHata"],

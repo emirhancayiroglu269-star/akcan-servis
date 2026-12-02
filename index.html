@@ -307,6 +307,9 @@ function hesap(kalemler,indirim){
   return {ara:r2(ara),indirim:r2(ind),genel:r2(genel),kdv:r2(kdv),matrah:r2(matrah),parca:r2(parca*oranK),iscilik:r2(iscilik*oranK),maliyet:r2(maliyet),kar:r2(matrah-maliyet)};
 }
 const odenenGonderilmemis=r=>r2((r.tahsilatlar||[]).filter(t=>t.yontem!=="Veresiye"&&!t.bhAktarildi).reduce((s,t)=>s+num(t.tutar),0));
+// K-1: tahsilat/ödeme satırı BizimHesap'a gitti mi (gönderilmişse silmek BizimHesap'ta iptal demektir)
+const tahGitti=(r,t,alan)=>!!(t&&(t.bhAktarildi||((r&&r[alan||"bhGonderilenTahsilat"])||[]).some(g=>String(g.anahtar||"").split("|")[0]===String(t.t))));
+const FAT_TAH="Faturalaşmış belgenin BizimHesap'a gitmiş tahsilatı programdan iptal edilemez veya değiştirilemez. İşlemi BizimHesap'ta yapın.";
 const odenen=r=>r2((r.tahsilatlar||[]).filter(t=>t.yontem!=="Veresiye").reduce((s,t)=>s+num(t.tutar),0));
 function isAktifEtki(r,tip){ return tip==="satis"||tip==="alis"? !r.iptal : KAPALI.includes(r.durum); }
 function istenenEtki(r,tip){
@@ -1623,7 +1626,7 @@ function kalemHTML(){
     <td class="n" id="k-tut-${i}">${TL(num(k.adet)*num(k.fiyat))}</td><td><button class="btn sm danger" data-act="kalemSil" data-i="${i}" aria-label="Satırı sil">×</button></td></tr>`).join("")}</tbody></table>`;
 }
 function tahHTML(){ if(!F.tahsilatlar.length) return `<div class="muted">Tahsilat yok.</div>`;
-  return `<table><tbody>${F.tahsilatlar.map((t,i)=>`<tr><td>${tarihSaat(t.t)}</td><td>${esc(t.yontem)}${t.kasaId?` <span class="muted">· ${esc(kasaAdi(t.kasaId))}</span>`:""}</td><td class="n">${TL(t.tutar)}</td><td class="right"><button class="btn sm danger yon-only" data-act="tahSil" data-i="${i}" aria-label="Tahsilatı sil">×</button></td></tr>`).join("")}</tbody></table>`; }
+  return `<table><tbody>${F.tahsilatlar.map((t,i)=>`<tr><td>${tarihSaat(t.t)}</td><td>${esc(t.yontem)}${t.kasaId?` <span class="muted">· ${esc(kasaAdi(t.kasaId))}</span>`:""}</td><td class="n">${TL(t.tutar)}</td><td class="right">${tahGitti(S.isemirleri[F.id]||F,t)?`<span class="muted" title="BizimHesap'a gönderildi">BH</span> <button class="btn sm danger yon-only" data-act="tahSil" data-i="${i}" aria-label="BizimHesap'a gitmiş tahsilatı iptal et">İptal</button>`:`<button class="btn sm danger yon-only" data-act="tahSil" data-i="${i}" aria-label="Tahsilatı sil">×</button>`}</td></tr>`).join("")}</tbody></table>`; }
 function isToplamYenile(){
   const h=hesap(F.kalemler,F.indirim), od=odenen(F);
   const sb=$("#modal .sekmeler"); if(sb) sb.outerHTML=sekmeBasliklari();
@@ -1851,7 +1854,12 @@ const ACT={
     F.siparisRef=(F.siparisRef||[]).concat([{isId:r.id,sid:x.id}]); modalCiz(); },
   alisOdemeEkle:()=>{ const t=num($("#al-od-tutar").value); if(t<=0){toast("Tutar girin");return;} F.odemeler.push({t:Date.now(),tutar:r2(t),yontem:$("#al-od-yon").value,kasaId:($("#al-od-kasa")||{}).value||""}); modalCiz(); },
   alisOdemeTam:()=>{ const k=r2(alisTop(F).genel-alisOdenen(F)); if(k<=0){toast("Ödenecek tutar yok");return;} F.odemeler.push({t:Date.now(),tutar:k,yontem:$("#al-od-yon").value,kasaId:($("#al-od-kasa")||{}).value||""}); modalCiz(); },
-  alisOdemeSil:d=>{ F.odemeler.splice(+d.i,1); modalCiz(); },
+  alisOdemeSil:async d=>{ if(!YON()){ toast("Bu işlem için yönetici yetkisi gerekir"); return; } const o=F.odemeler[+d.i]; if(!o) return; const kayit=F.id&&S.alislar[F.id];
+    if(kayit&&tahGitti(kayit,o,"bhGonderilenOdeme")){
+      if(kayit.bhFaturali){ toast(FAT_TAH); return; }
+      if(!await onay(`${TL(o.tutar)} ${o.yontem} ödemesi BizimHesap'a gönderildi. Alışı kaydettiğinizde BizimHesap'taki ödeme de iptal edilecek. Devam edilsin mi?`,"Ödemeyi iptal et")) return;
+    }
+    const i=F.odemeler.indexOf(o); if(i<0) return; F.odemeler.splice(i,1); modalCiz(); },
   alisKaydet:async(d,el)=>{ const f=F;
     const ted=list("tedarikciler").find(t=>low(t.ad).trim()===low(f.tedarikciAd).trim());
     if(!String(f.tedarikciAd||"").trim()){ toast("Tedarikçi seçin"); return; }
@@ -1993,7 +2001,12 @@ const ACT={
   kalemEkle:d=>kalemEkleStok(S.stok[d.id]),
   tahEkle:()=>{ const t=num($("#f-tah-tutar").value); if(t<=0){toast("Tutar girin");return;} F.tahsilatlar.push({t:Date.now(),tutar:r2(t),yontem:$("#f-tah-yon").value,kasaId:($("#f-tah-kasa")||{}).value||""}); $("#f-tah").innerHTML=tahHTML(); $("#f-tah-tutar").value=""; isToplamYenile(); toast("Tahsilat eklendi. Kaydetmeyi unutmayın."); },
   tahKalan:()=>{ const k=r2(hesap(F.kalemler,F.indirim).genel-odenen(F)); if(k<=0){toast("Kalan tutar yok");return;} F.tahsilatlar.push({t:Date.now(),tutar:k,yontem:$("#f-tah-yon").value,kasaId:($("#f-tah-kasa")||{}).value||""}); $("#f-tah").innerHTML=tahHTML(); isToplamYenile(); toast("Kalan tutar tahsil edildi. Kaydetmeyi unutmayın."); },
-  tahSil:d=>{ F.tahsilatlar.splice(+d.i,1); $("#f-tah").innerHTML=tahHTML(); isToplamYenile(); },
+  tahSil:async d=>{ const t=F.tahsilatlar[+d.i]; if(!t) return; const kayit=F.id&&S.isemirleri[F.id];
+    if(kayit&&tahGitti(kayit,t)){
+      if(kayit.bhFaturali){ toast(FAT_TAH); return; }
+      if(!await onay(`${TL(t.tutar)} ${t.yontem} tahsilatı BizimHesap'a gönderildi. İş emrini kaydettiğinizde BizimHesap'taki tahsilat da iptal edilecek. Devam edilsin mi?`,"Tahsilatı iptal et")) return;
+    }
+    const i=F.tahsilatlar.indexOf(t); if(i<0) return; F.tahsilatlar.splice(i,1); $("#f-tah").innerHTML=tahHTML(); isToplamYenile(); },
   bakim:d=>{ const b=new Date(); b.setMonth(b.getMonth()+(+d.ay)); F.sonrakiBakimTarih=gunBasi(b.getTime()); const el=$("#f-sonrakiBakimTarih"); if(el) el.value=dInput(F.sonrakiBakimTarih); },
   bakimKm:d=>{ const k=num(F.km); if(!k){toast("Önce kilometreyi girin");return;} F.sonrakiBakimKm=String(k+(+d.km)); const el=$("#f-sonrakiBakimKm"); if(el) el.value=F.sonrakiBakimKm; },
   isKaydet:()=>isKaydet(),

@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const btn = d.querySelector('[data-act="bhYenidenGonder"]');
   ok("yöneticiye 'yeniden gönder' düğmesi çıkıyor", !!btn);
   btn.click(); await sleep(30);
-  ok("onay soruluyor (eski belge silindi mi?)", /SİLDİNİZ/.test(d.body.textContent));
+  ok("onay soruluyor (eski taslak iptal edilecek)", /İPTAL EDİP/.test(d.body.textContent));
   const evet = d.querySelector('[data-act="onayEvet"]'); evet.click(); await sleep(80);
   ok("onaydan sonra yeniden gönderim işaretleniyor", S.satislar.S1.bhYenidenGonder === true && S.satislar.S1.bhAktarildi === false);
   // Usta/kasiyer yeniden gönderemez

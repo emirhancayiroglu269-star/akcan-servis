@@ -65,7 +65,7 @@ const sahte = path.join(__dirname, "_bh_sahte.mjs");
   S.programYazar("isemirleri", "I1", { ...r, kalemler: [...r.kalemler, { tip: "parca", ad: "Ek parça", adet: 1, fiyat: 100, kdv: 20 }], bhAktarildi: false });
   await B.isle("isemirleri", "I1");
   r = S.al("isemirleri", "I1");
-  ok("5. içerik değişince (taslak) ikinci fatura açılmaz, uyarı yazılır", fatura() === 1 && /taslağı silip/.test(r.bhUyari || ""), r.bhUyari);
+  ok("5. içerik değişince (taslak) ikinci fatura açılmaz, uyarı yazılır", fatura() === 1 && /eski taslağı iptal edip/.test(r.bhUyari || ""), r.bhUyari);
 
   // 6) Faturalaşmış belge değişti: kesinlikle ikinci fatura yok, iptal de yok
   await kur(); S.koy("isemirleri", "I2", isEmri({ no: "SRV-261201-02" })); await B.isle("isemirleri", "I2");

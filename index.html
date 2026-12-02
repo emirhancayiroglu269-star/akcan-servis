@@ -350,7 +350,7 @@ const LS_KEY="akcan-oto-servis-yerel";
 function yerelYukle(){ try{ const o=JSON.parse(localStorage.getItem(LS_KEY)||"{}"); for(const c of COLS) S[c]=o[c]||{}; S.ayarlar=Object.assign({},DEF_AYAR,o.ayarlar||{}); }catch(e){} }
 function yerelKaydet(){ try{ localStorage.setItem(LS_KEY,JSON.stringify(S)); }catch(e){} }
 function hataMesaj(e){
-  const c=e&&e.code; if(e&&e.message&&/JWT|permission|policy/i.test(e.message)) return "Oturum süresi doldu ya da yetkiniz yok. Sayfayı yenileyip tekrar giriş yapın.";
+  const c=e&&e.code; const am=e&&e.message&&String(e.message).match(/AKCAN_[A-Z_]+:\s*(.*)$/); if(am) return am[1]; if(e&&e.message&&/JWT|permission|policy/i.test(e.message)) return "Oturum süresi doldu ya da yetkiniz yok. Sayfayı yenileyip tekrar giriş yapın.";
   if(c==="invalid_argument") return "Kaydedilemedi: bu sayfada değişiklik yetkiniz yok ya da kayıt çok büyük.";
   if(c==="quota_exceeded") return "Veritabanı dolu. Eski kayıtları silip tekrar deneyin.";
   if(c==="resource_exhausted") return "Çok hızlı işlem yapıldı. Birkaç saniye bekleyip tekrar deneyin.";
@@ -374,7 +374,7 @@ async function put(col,id,obj){
     for(let i=0;;i++){
       const {error}=await sb.from("docs").upsert({col,id,data:obj});
       if(!error) break;
-      if(i<3&&!/permission|policy|JWT/i.test(error.message||"")){ await new Promise(r=>setTimeout(r,700*(i+1))); continue; }
+      if(i<3&&!/permission|policy|JWT|AKCAN_/i.test(error.message||"")){ await new Promise(r=>setTimeout(r,700*(i+1))); continue; }
       throw error;
     }
   } else { yerelKaydet(); renderSoon(); }
@@ -1237,7 +1237,7 @@ function kasaSecHTML(id,depo,yon,secili){
 /* ---------- BizimHesap durumu ---------- */
 function bhDurumHTML(r){
   if(!r||!r.id) return "";
-  if(r.bhUyari) return `<div class="banner bad" style="margin-bottom:12px"><b>BizimHesap uyarısı:</b> ${esc(r.bhUyari)}${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}${YON()&&!r.bhYenidenGonder?`<div style="margin-top:8px"><button class="btn sm" data-act="bhYenidenGonder" data-id="${esc(r.id)}">BizimHesap'ta kontrol ettim, yeniden gönder</button></div>`:r.bhYenidenGonder?`<div style="margin-top:6px">Yeniden gönderim sırada…</div>`:""}</div>`;
+  if(r.bhUyari) return `<div class="banner bad" style="margin-bottom:12px"><b>BizimHesap uyarısı:</b> ${esc(r.bhUyari)}${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}${r.bhFaturali?`<div style="margin-top:6px">Faturalaşmış belge programdan yeniden gönderilemez; düzeltmeyi BizimHesap'ta yapın.</div>`:YON()&&!r.bhYenidenGonder?`<div style="margin-top:8px"><button class="btn sm" data-act="bhYenidenGonder" data-id="${esc(r.id)}">BizimHesap'ta kontrol ettim, yeniden gönder</button></div>`:r.bhYenidenGonder?`<div style="margin-top:6px">Yeniden gönderim sırada…</div>`:""}</div>`;
   if(r.iptal||r.durum==="İptal") return r.bhAktarildi&&!r.bhGuid?`<div class="banner" style="margin-bottom:12px;background:var(--gray-soft);color:var(--muted)">BizimHesap'taki kayıt da iptal edildi.</div>`:r.bhAktarildi===false?`<div class="banner warn" style="margin-bottom:12px">İptal BizimHesap'a gönderiliyor…</div>`:"";
   if(r.bhHata) return `<div class="banner bad" style="margin-bottom:12px">BizimHesap'a gönderilemedi: ${esc(r.bhHata)}. Birkaç dakika içinde tekrar denenecek.</div>`;
   if(r.bhAktarildi&&r.bhGuid&&!r.bhFaturali) return `<div class="banner warn" style="margin-bottom:12px">BizimHesap'ta taslak sipariş olarak duruyor. Stoktan düşmesi için BizimHesap'ta faturalaştırın.${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}</div>`;
@@ -1688,7 +1688,7 @@ async function isKaydetVeri(f,hizli){
 }
 async function isKaydet(){
   const f=F;
-  if(!YON()){ const es=f.id&&S.isemirleri[f.id]; if((f.durum==="İptal")!==((es&&es.durum)==="İptal")){ toast("İptal için yönetici yetkisi gerekir"); return; } } if(!plakaKey(f.plaka)){ toast("Plaka girin"); isSekmeSec("arac"); const el=$("#f-plaka"); if(el) el.focus(); return; }
+  { const es=f.id&&S.isemirleri[f.id]; if((f.durum==="İptal")!==((es&&es.durum)==="İptal")){ if(!YON()){ toast("İptal için yönetici yetkisi gerekir"); return; } if(es&&es.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } } if(!plakaKey(f.plaka)){ toast("Plaka girin"); isSekmeSec("arac"); const el=$("#f-plaka"); if(el) el.focus(); return; }
   const btn=document.querySelector('[data-act="isKaydet"]'); if(btn){btn.disabled=true;btn.textContent="Kaydediliyor…";}
   try{ const kayit=await isKaydetVeri(f,false); toast(`${f.no} kaydedildi`); F=JSON.parse(JSON.stringify(kayit)); modalCiz(); render(); }
   catch(e){ toast(hataMesaj(e)); if(btn){btn.disabled=false;btn.textContent="Kaydet";} }
@@ -1697,6 +1697,7 @@ const durumSecenek=cur=>YON()?DURUMLAR:DURUMLAR.filter(d=>d!=="İptal"||d===cur)
 async function durumDegistir(id,durum){
   const r=S.isemirleri[id]; if(!r||r.durum===durum) return;
   if((durum==="İptal"||r.durum==="İptal")&&!YON()){ toast("İptal için yönetici yetkisi gerekir"); render(); return; }
+  if((durum==="İptal"||r.durum==="İptal")&&r.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); render(); return; }
   const f=JSON.parse(JSON.stringify(r)); f.dis=f.dis||{}; f.kalemler=f.kalemler||[]; f.tahsilatlar=f.tahsilatlar||[];
   const kalan=r2(hesap(f.kalemler,f.indirim).genel-odenen(f));
   if(durum==="Teslim Edildi"&&kalan>0&&!await onay(`${plakaFmt(f.plaka)} için ${TL(kalan)} tahsil edilmedi. Araç yine de teslim edildi olarak işaretlensin mi? (Kalan tutar müşteri carisine borç yazılır.)`,"Teslim et")){ render(); return; }
@@ -1869,7 +1870,7 @@ const ACT={
       for(const s of r.siparisRef){ const ie=S.isemirleri[s.isId]; if(!ie) continue; const c=JSON.parse(JSON.stringify(ie)); const x=(c.siparisler||[]).find(y=>y.id===s.sid); if(!x||x.durum==="Geldi") continue; x.durum="Geldi"; x.gelis=Date.now(); if(!c.siparisler.some(y=>y.durum!=="Geldi")&&c.durum==="Parça Bekleniyor") c.durum="İşlemde"; c.dis=c.dis||{}; c.kalemler=c.kalemler||[]; c.tahsilatlar=c.tahsilatlar||[]; await isKaydetVeri(c,true); }
       toast(`${r.no} kaydedildi; stok ${r.depo} deposunda arttı`); kapat();
     }catch(e){ toast(hataMesaj(e)); if(el){ el.disabled=false; el.textContent="Kaydet"; } } },
-  alisIptal:async()=>{ if(!await onay(`${F.no} iptal edilsin mi? Stoğa eklenen ürünler geri düşülür, BizimHesap'taki belge ve ödemeler iptal edilir.`,"İptal et")) return;
+  alisIptal:async()=>{ { const x=S.alislar[F.id]; if(x&&x.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } if(!await onay(`${F.no} iptal edilsin mi? Stoğa eklenen ürünler geri düşülür, BizimHesap'taki belge ve ödemeler iptal edilir.`,"İptal et")) return;
     const r=JSON.parse(JSON.stringify(S.alislar[F.id])); r.iptal=true; await stokEtkisiUygula(r,"alis",true); r.bhAktarildi=false; await put("alislar",r.id,r); toast("Alış iptal edildi"); kapat(); },
   tedAc:d=>{ const t=S.tedarikciler[d.id]; if(!t) return; F=JSON.parse(JSON.stringify(t)); M="ted"; modalCiz(); },
   tedOdemeYeni:()=>{ F={id:null,secId:""}; M="ted"; modalCiz(); },
@@ -1927,7 +1928,8 @@ const ACT={
     try{ const k=await isKaydetVeri(f,false); F=JSON.parse(JSON.stringify(S.isemirleri[k.id]||k)); modalCiz(); render(); toast("Durum linki hazır"); }
     catch(e){ toast(hataMesaj(e)); if(el){ el.disabled=false; el.textContent="Durum linki oluştur"; } } },
   bhYenidenGonder:async d=>{ const col=M==="satis"?"satislar":M==="alis"?"alislar":"isemirleri", r=S[col]&&S[col][d.id]; if(!r) return;
-    const msg=r.bhGuid?`${r.no}: BizimHesap'taki eski belgeyi SİLDİNİZ mi? Silmediyseniz ikinci bir belge oluşur. Program belgeyi güncel haliyle yeniden gönderecek.`:`${r.no}: BizimHesap'ta bu numarayla bir belge ya da tahsilat OLMADIĞINI kontrol ettiniz mi? Varsa ikinci kayıt oluşur.`;
+    if(r.bhFaturali){ toast("Faturalaşmış belge programdan yeniden gönderilemez"); return; }
+    const msg=r.bhGuid?`${r.no}: Program BizimHesap'taki eski taslağı İPTAL EDİP belgeyi güncel haliyle yeniden gönderecek. Eski taslağı BizimHesap'ta elle silmeyin. Devam edilsin mi?`:`${r.no}: BizimHesap'ta bu numarayla bir belge ya da tahsilat OLMADIĞINI kontrol ettiniz mi? Varsa ikinci kayıt oluşur.`;
     if(!await onay(msg,"Evet, yeniden gönder")) return;
     try{ await put(col,r.id,Object.assign({},r,{bhYenidenGonder:true,bhAktarildi:false})); toast("Yeniden gönderim sıraya alındı"); if(M) kapat(); }catch(e){ toast(hataMesaj(e)); } },
   ozetAc:()=>{ UI.ozetGun=UI.kasaGun||dInput(Date.now()); M="ozet"; modalCiz(); },
@@ -1995,7 +1997,7 @@ const ACT={
   bakim:d=>{ const b=new Date(); b.setMonth(b.getMonth()+(+d.ay)); F.sonrakiBakimTarih=gunBasi(b.getTime()); const el=$("#f-sonrakiBakimTarih"); if(el) el.value=dInput(F.sonrakiBakimTarih); },
   bakimKm:d=>{ const k=num(F.km); if(!k){toast("Önce kilometreyi girin");return;} F.sonrakiBakimKm=String(k+(+d.km)); const el=$("#f-sonrakiBakimKm"); if(el) el.value=F.sonrakiBakimKm; },
   isKaydet:()=>isKaydet(),
-  isSil:async()=>{ if(!await onay(`${F.no} silinsin mi? Stoktan düşülen parçalar depoya geri eklenir.`,"Sil")) return;
+  isSil:async()=>{ { const x=S.isemirleri[F.id]; if(x&&x.bhGuid){ toast("BizimHesap'a gönderilmiş iş emri silinemez; durumunu İptal yapın."); return; } } if(!await onay(`${F.no} silinsin mi? Stoktan düşülen parçalar depoya geri eklenir.`,"Sil")) return;
     try{ const r=S.isemirleri[F.id]; if(r){ const c=JSON.parse(JSON.stringify(r)); await stokEtkisiUygula(c,"is",true); } await del("isemirleri",F.id); toast("İş emri silindi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   fisIndir:()=>{ const tip=M==="satis"?"satis":"is", r=tip==="is"?(S.isemirleri[F.id]||F):F; yazdir(fisDoc(r,tip)); },
   etiketIndir:()=>{ const r=S.isemirleri[F.id]||F; yazdir(etiketDoc(r)); },
@@ -2048,7 +2050,7 @@ const ACT={
       UI.sepet=[]; UI.satisMusteri=""; UI.satisIndirim=0; render(); toast(`${s.no} tamamlandı: ${TL(h.genel)}`);
     }catch(e){ toast(hataMesaj(e)); if(btn) btn.disabled=false; } },
   satisAc:d=>{ const s=S.satislar[d.id]; if(!s) return; F=JSON.parse(JSON.stringify(s)); M="satis"; modalCiz(); },
-  satisIptal:async()=>{ if(!await onay(`${F.no} iptal edilsin mi? Ürünler depoya geri eklenir.`,"İptal et")) return;
+  satisIptal:async()=>{ { const x=S.satislar[F.id]; if(x&&x.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } if(!await onay(`${F.no} iptal edilsin mi? Ürünler depoya geri eklenir.`,"İptal et")) return;
     try{ const s=JSON.parse(JSON.stringify(S.satislar[F.id])); s.iptal=true; if(s.bhAktarildi){ s.bhAktarildi=false; s.bhDegisti=true; } await stokEtkisiUygula(s,"satis"); await put("satislar",s.id,s); toast("Satış iptal edildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   ayarKaydet:async()=>{ try{ const A=Object.assign({},S.ayarlar); document.querySelectorAll("[data-a]").forEach(el=>{A[el.dataset.a]=el.value;}); A.onek=String(A.onek||"SRV").replace(/[^A-Za-z0-9]/g,"").toUpperCase()||"SRV";
     await put("ayarlar","genel",A); render(); toast("Ayarlar kaydedildi"); }catch(e){toast(hataMesaj(e));} },
@@ -2603,7 +2605,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

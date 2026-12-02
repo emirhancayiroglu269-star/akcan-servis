@@ -33,8 +33,10 @@ const out=[]; const ok=(ad,c,det)=>{ out.push((c?'OK  ':'HATA')+' '+ad+(det?' ::
  ok('iptal: stok geri geldi', S.stok.P1.miktar.Sultanbeyli===5&&S.stok.P2.miktar.Sultanbeyli===10, JSON.stringify([S.stok.P1.miktar,S.stok.P2.miktar]));
  // faturalı satış iptali davranışı
  const s2=JSON.parse(JSON.stringify(S.satislar[s.id])); s2.iptal=false; s2.bhAktarildi=true; s2.bhGuid='G1'; s2.bhFaturali=true; s2.stokEtkisi={'P1|Sultanbeyli':2,'P2|Sultanbeyli':1}; S.satislar[s.id]=s2;
- T.setF(JSON.parse(JSON.stringify(s2)),'satis'); A.satisIptal(); await sleep(40); click('[data-act="onayEvet"]'); await sleep(150);
- ok('faturalı satış programdan iptal edilebiliyor mu (risk)', true, 'iptal='+S.satislar[s.id].iptal+' bhAktarildi='+S.satislar[s.id].bhAktarildi+' bhDegisti='+S.satislar[s.id].bhDegisti);
+ const stokOnce=JSON.stringify([S.stok.P1.miktar,S.stok.P2.miktar]);
+ T.setF(JSON.parse(JSON.stringify(s2)),'satis'); A.satisIptal(); await sleep(150);
+ ok('faturalı satış programdan iptal edilemiyor (Y-2), onay bile sorulmuyor', S.satislar[s.id].iptal===false && S.satislar[s.id].bhAktarildi===true && !d.querySelector('[data-act="onayEvet"]'), 'iptal='+S.satislar[s.id].iptal+' bhAktarildi='+S.satislar[s.id].bhAktarildi);
+ ok('faturalı satış iptal denemesi stoğu değiştirmedi', JSON.stringify([S.stok.P1.miktar,S.stok.P2.miktar])===stokOnce);
  // ---- 2) İş emri
  S.stok.P1.miktar={Sultanbeyli:5,Velibaba:3}; S.stok.P2.miktar={Sultanbeyli:10,Velibaba:0};
  w.location.hash='#isemirleri'; await sleep(50);

@@ -32,8 +32,32 @@ export function belgeIcerik(col: string, r: Rec) {
     : { col, no: r.no, mus: r.musteriId || "", depo: r.depo || "", kalemler, indirim: r2(num(r.indirim)) };
 }
 const YARIM_UYARI = "BizimHesap'a gönderim yarıda kaldı. BizimHesap'ta bu belge numarasını kontrol edin; belge yoksa programda 'Yeniden gönder' deyin.";
-const DEGISTI_UYARI_TASLAK = "Belge BizimHesap'a gönderildikten sonra programda değişti; ikinci fatura açılmadı. BizimHesap'taki taslağı silip programda 'Yeniden gönder' deyin ya da taslağı BizimHesap'ta aynı şekilde düzeltin.";
+const DEGISTI_UYARI_TASLAK = "Belge BizimHesap'a gönderildikten sonra programda değişti; ikinci fatura açılmadı. Programda 'Yeniden gönder' derseniz program BizimHesap'taki eski taslağı iptal edip güncel halini gönderir (taslağı BizimHesap'ta elle silmeyin) ya da taslağı BizimHesap'ta aynı şekilde düzeltin.";
 const DEGISTI_UYARI_FATURA = "Belge BizimHesap'ta faturalaştırıldıktan sonra programda değişti; ikinci fatura açılmadı. Faturayı BizimHesap'ta elle düzeltin.";
+const FATURALI_YENIDEN = "Faturalaşmış belge programdan yeniden gönderilemez; BizimHesap'taki fatura olduğu gibi duruyor. Gerekirse BizimHesap'ta elle düzeltin.";
+const FATURALI_IPTAL = "Faturalaşmış belge programda iptal edildi ama BizimHesap'taki fatura ve tahsilatlar otomatik iptal edilmedi. İade/iptal işlemini BizimHesap'ta elle yapın.";
+const FATURALI_ACILDI = "Faturalaşmış iş emri programda yeniden açıldı; BizimHesap'taki fatura olduğu gibi duruyor. Gerekirse BizimHesap'ta elle düzeltin.";
+
+// "Yeniden gönder" isteği (Y-1): yalnızca faturalaşmamış belgede ve çözülecek bir uyarı ya da yarım gönderim
+// varken uygulanır. Faturalaşmış belgede istek reddedilir: belge numarası (bhGuid) silinmez, yeni fatura açılmaz.
+// Uygulanırsa yarım kalan niyetler temizlenir ve eski taslak varsa ÖNCE iptal edilir (bkz. eskiTaslagiIptal).
+function yenidenGonderIstegi(r: Rec, uyarilar: string[]): boolean {
+  if (!r.bhYenidenGonder) return false;
+  r.bhYenidenGonder = false;
+  if (r.bhFaturali) { uyarilar.push(FATURALI_YENIDEN); return false; }
+  if (!r.bhUyari && !(r.bhYarim || []).length) return false;
+  r.bhYarim = []; r.bhUyari = null;
+  return true;
+}
+// Yeniden gönderimde eski taslak BizimHesap'ta iptal edilmeden yeni belge açılmaz. İptal başarısız olursa
+// hata yükselir; belge numarası korunur ve yeni belge gönderilmez.
+async function eskiTaslagiIptal(col: string, r: Rec) {
+  if (!r.bhGuid || r.bhFaturali) return;
+  const guid = r.bhGuid;
+  await niyetli(col, r, "iptal:" + guid, () => bhPostFirm("/b2b/cancelinvoice", { guid }));
+  r.bhGuid = null; r.bhUrl = null; r.bhFaturali = false; r.bhBelgeOzet = null;
+  await yama(col, r, { bhGuid: null, bhUrl: null, bhFaturali: false, bhBelgeOzet: null, bhYarim: r.bhYarim });
+}
 
 // Sunucu yazımı: yalnızca BizimHesap alanlarını birleştirir (akcan_bh_yama).
 async function yama(col: string, r: Rec, p: Rec, birak = false) {
@@ -85,20 +109,18 @@ async function satisGonder(col: string, r: Rec) {
   const m = r.musteriId ? await getDoc("musteriler", r.musteriId) : null;
   const adaylar = [...new Set((m ? [m.bhKod, m.bhId] : [AYAR.perakendeKod, AYAR.perakendeId]).filter(Boolean))] as string[];
 
-  // 0) Kullanıcı BizimHesap'ta kontrol edip yeniden gönderim istediyse yarım kalan niyetleri temizle
-  if (r.bhYenidenGonder) {
-    if (r.bhGuid && aktif) { r.bhGuid = null; r.bhUrl = null; r.bhFaturali = false; r.bhBelgeOzet = null; }
-    r.bhYarim = []; r.bhUyari = null; r.bhYenidenGonder = false;
-  }
-  const yarim: string[] = r.bhYarim || [];
   const uyarilar: string[] = [];
+  // 0) Yeniden gönderim isteği (yalnızca faturalaşmamış belge; eski taslak önce iptal edilir)
+  if (yenidenGonderIstegi(r, uyarilar) && aktif) await eskiTaslagiIptal(col, r);
+  const yarim: string[] = r.bhYarim || [];
+  // Faturalaşmış belge iptal edildi ya da yeniden açıldı: BizimHesap'taki fatura ve tahsilatlara dokunulmaz
+  const faturaliKapali = !aktif && !!r.bhGuid && !!r.bhFaturali;
 
   // 1) Belge
   if (!aktif) {
     const acikIs = col === "isemirleri" && r.durum !== "İptal";
-    if (r.bhGuid && acikIs && r.bhFaturali) {
-      // Faturalaşmış iş emri yeniden açıldı: gerçek fatura otomatik iptal edilmez
-      uyarilar.push("Faturalaşmış iş emri programda yeniden açıldı; BizimHesap'taki fatura olduğu gibi duruyor. Gerekirse BizimHesap'ta elle düzeltin.");
+    if (faturaliKapali) {
+      uyarilar.push(acikIs ? FATURALI_ACILDI : FATURALI_IPTAL);
     } else if (r.bhGuid && yarim.includes("iptal:" + r.bhGuid)) {
       uyarilar.push(YARIM_UYARI);
     } else if (r.bhGuid) {
@@ -128,12 +150,13 @@ async function satisGonder(col: string, r: Rec) {
 
   // 2) Tahsilatlar
   const gonderilen: Rec[] = r.bhGonderilenTahsilat || [];
-  const istenen = aktif ? (r.tahsilatlar || []).filter((t: Rec) => t.yontem !== "Veresiye" && num(t.tutar) > 0) : [];
   const anahtar = (t: Rec) => `${t.t}|${num(t.tutar)}|${t.yontem}`;
+  const istenen = aktif ? (r.tahsilatlar || []).filter((t: Rec) => t.yontem !== "Veresiye" && num(t.tutar) > 0) : [];
   const istenenSet = new Set(istenen.map(anahtar));
   const kalan: Rec[] = [];
   for (const g of gonderilen) {
-    if (istenenSet.has(g.anahtar)) { kalan.push(g); continue; }
+    // Faturalaşmış belgenin gönderilmiş tahsilatları otomatik iptal edilmez
+    if (istenenSet.has(g.anahtar) || faturaliKapali) { kalan.push(g); continue; }
     if (yarim.includes("tahsilat-iptal:" + g.guid)) { kalan.push(g); uyarilar.push(YARIM_UYARI); continue; }
     await niyetli(col, r, "tahsilat-iptal:" + g.guid, () => bhPostFirm("/document/CancelCollection", { guid: g.guid }));
     r.bhGonderilenTahsilat = (r.bhGonderilenTahsilat || []).filter((x: Rec) => x.guid !== g.guid);
@@ -222,14 +245,15 @@ async function odemeEkle(t: Rec | null, ad: string, o: Rec, not: string, depo?: 
 }
 async function alisGonder(r: Rec) {
   const t = r.tedarikciId ? await getDoc("tedarikciler", r.tedarikciId) : null;
-  if (r.bhYenidenGonder) {
-    if (r.bhGuid && !r.iptal) { r.bhGuid = null; r.bhFaturali = false; r.bhBelgeOzet = null; }
-    r.bhYarim = []; r.bhUyari = null; r.bhYenidenGonder = false;
-  }
-  const yarim: string[] = r.bhYarim || [];
   const uyarilar: string[] = [];
+  if (yenidenGonderIstegi(r, uyarilar) && !r.iptal) await eskiTaslagiIptal("alislar", r);
+  const yarim: string[] = r.bhYarim || [];
   const ozet = await ozetAl(belgeIcerik("alislar", r));
-  if (r.iptal) {
+  // Faturalaşmış alış iptal edildi: BizimHesap'taki fatura ve ödemelere dokunulmaz
+  const faturaliKapali = !!r.iptal && !!r.bhGuid && !!r.bhFaturali;
+  if (faturaliKapali) {
+    uyarilar.push(FATURALI_IPTAL);
+  } else if (r.iptal) {
     if (r.bhGuid && yarim.includes("iptal:" + r.bhGuid)) uyarilar.push(YARIM_UYARI);
     else if (r.bhGuid) {
       const guid = r.bhGuid;
@@ -267,7 +291,7 @@ async function alisGonder(r: Rec) {
   const anahtar = (o: Rec) => `${o.t}|${num(o.tutar)}|${o.yontem}`;
   const ist = new Set(istenen.map(anahtar)); const kalan: Rec[] = [];
   for (const g of gonderilen) {
-    if (ist.has(g.anahtar)) { kalan.push(g); continue; }
+    if (ist.has(g.anahtar) || faturaliKapali) { kalan.push(g); continue; }
     if (yarim.includes("odeme-iptal:" + g.guid)) { kalan.push(g); uyarilar.push(YARIM_UYARI); continue; }
     await niyetli("alislar", r, "odeme-iptal:" + g.guid, () => bhPostFirm("/document/CancelCollection", { guid: g.guid }));
     await yama("alislar", r, { bhGonderilenOdeme: [...kalan, ...gonderilen.slice(gonderilen.indexOf(g) + 1)], bhYarim: r.bhYarim });
@@ -289,9 +313,10 @@ async function alisGonder(r: Rec) {
 // Müşteri/tedarikçi ödemeleri: hangi ödemenin gittiği sunucuya ait bhGonderilenOdemeler listesinde tutulur
 const odemeAnahtar = (o: Rec) => `${o.t}|${num(o.tutar)}|${o.yontem}`;
 async function odemeleriGonder(col: string, x: Rec, gonder: (o: Rec) => Promise<Rec>) {
-  if (x.bhYenidenGonder) { x.bhYarim = []; x.bhUyari = null; x.bhYenidenGonder = false; }
+  const uyarilar: string[] = [];
+  yenidenGonderIstegi(x, uyarilar);
   const gonderilen: Rec[] = x.bhGonderilenOdemeler || [];
-  const yarim: string[] = x.bhYarim || [], uyarilar: string[] = [];
+  const yarim: string[] = x.bhYarim || [];
   for (const o of x.odemeler || []) {
     const a = odemeAnahtar(o);
     if (num(o.tutar) <= 0 || o.bhAktarildi || gonderilen.some((g) => g.anahtar === a)) continue;
@@ -314,7 +339,7 @@ async function tedarikciOdemeGonder(t: Rec) {
 
 async function musteriGonder(m: Rec) {
   if (!m.bhId && m.bhAktarildi === false) {
-    if (m.bhYenidenGonder) m.bhYarim = (m.bhYarim || []).filter((x: string) => x !== "musteri");
+    if (m.bhYenidenGonder && (m.bhUyari || (m.bhYarim || []).length)) m.bhYarim = (m.bhYarim || []).filter((x: string) => x !== "musteri");
     if ((m.bhYarim || []).includes("musteri")) throw new Error(YARIM_UYARI);
     const data = await niyetli("musteriler", m, "musteri", () => bhPostToken("/b2b/addcustomer", {
       customerId: m.id, title: m.ad, phone: telRakam(m.tel), email: m.eposta || "", address: m.adres || "", currency: "TL",

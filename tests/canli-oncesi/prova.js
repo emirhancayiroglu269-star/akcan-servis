@@ -2,7 +2,7 @@
 // Canlıya bağlanmaz. Kullanım:
 //   PGHOST=/tmp/pgtest PGPORT=55432 PGUSER=postgres node tests/canli-oncesi/prova.js <canlı-yedek.json.gz>
 // Yedek dosyası: kayıtlar (docs) + canlı şema (fonksiyonlar, tetikleyiciler, politikalar).
-// Adımlar: canlının kopyası kurulur → doğrulama sorguları → 009 → 010 → 011 → 012 → 013 → tekrar çalıştırma →
+// Adımlar: canlının kopyası kurulur → doğrulama sorguları → 009 → 010 → 011 → 012 → 013 → 014 → tekrar çalıştırma →
 // çok bağlantılı eş zamanlı kilit testleri → geri dönüş → yeniden uygulama. Her adımda veri parmak izi karşılaştırılır.
 const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const { Client } = require("pg");
@@ -219,6 +219,47 @@ async function goruntu(c) {
     ok("013 denemeleri sonrası: iş verileri ve toplamlar değişmedi (A, B)", JSON.stringify(G10.A) === JSON.stringify(G0.A) && JSON.stringify(G10.B) === JSON.stringify(G0.B));
   }
 
+  // ---- 6e) 014 (S-3b belirsiz işlem koruması)
+  await c.query(oku("supabase/migrations/014_bh_belirsiz.sql"));
+  const G11 = await goruntu(c);
+  ok("014 sonrası: iş verileri değişmedi (A) ve toplamlar aynı (B)", JSON.stringify(G11.A) === JSON.stringify(G0.A) && JSON.stringify(G11.B) === JSON.stringify(G0.B));
+  ok("014 sonrası: belirsiz işlem tetikleyicisi var, canlı kopyada belirsiz işlem yok", Number(G11.D[0].yeni_fonksiyon_sayisi) === 7 && /akcan_bh_belirsiz_koru/.test(G11.D[0].tetikleyiciler) && Number(G11.D[0].belirsiz_islem) === 0, G11.D[0].tetikleyiciler);
+  await c.query(oku("supabase/migrations/014_bh_belirsiz.sql"));
+  ok("014 ikinci kez çalıştırıldı: hata yok, tetikleyici tek", ((await goruntu(c)).D[0].tetikleyiciler.match(/akcan_bh_belirsiz_koru/g) || []).length === 1);
+  {
+    await sifirla(c);
+    await c.query(`update docs set data = jsonb_set(data,'{liste}', data->'liste' || '[{"eposta":"usta@prova.test","rol":"usta"}]') where col='ayarlar' and id='kullanicilar'`);
+    const gs = satirlar.find((r) => r[0] === "satislar" && r[2].bhGuid) || satirlar.find((r) => r[0] === "satislar");
+    const [sc, si, sd] = gs;
+    const E = { kimlik: "AKPROVA0000001", tur: "tahsilat", anahtar: "1|1|Nakit", tutar: 1, zaman: 1234, kontrol: 4, durum: "bulunamadi" };
+    const upsert = async (cl, data) => { try { await cl.query("insert into docs (col,id,data) values ($1,$2,$3::jsonb) on conflict (col,id) do update set data = excluded.data", [sc, si, JSON.stringify(data)]); return null; } catch (e) { return e.message; } };
+    const oku1 = async () => (await c.query("select data from docs where col=$1 and id=$2", [sc, si])).rows[0].data;
+    const Sv = await yeniBag(); await olarak(Sv, "service_role", "");
+    await Sv.query("update docs set data = data || $3::jsonb where col=$1 and id=$2", [sc, si, JSON.stringify({ bhBelirsiz: [E] })]);
+    ok("014 (canlı kopyası): sunucu gerçek satışa belirsiz işlem yazabiliyor", (await oku1()).bhBelirsiz?.[0]?.kimlik === E.kimlik);
+    const U = await yeniBag(); await olarak(U, "authenticated", "usta@prova.test");
+    let h = await upsert(U, { ...(await oku1()), bhBelirsizKarar: { [E.kimlik]: { karar: "gonder", zaman: 1234 } } });
+    ok("014 (canlı kopyası): usta karar veremiyor", /AKCAN_YETKI/.test(h || ""), h);
+    h = await upsert(U, { ...(await oku1()), bhBelirsiz: [] });
+    ok("014 (canlı kopyası): program belirsiz listesini silemiyor", !h && (await oku1()).bhBelirsiz.length === 1, h);
+    const Y = await yeniBag(); await olarak(Y, "authenticated", "akcangroupotomotiv@gmail.com");
+    h = await upsert(Y, { ...(await oku1()), bhBelirsizKarar: { [E.kimlik]: { karar: "gonder", zaman: 1234 } } });
+    const dk = await oku1();
+    ok("014 (canlı kopyası): yönetici kararı upsert ile kaydediliyor, damgalı ve denetim izinde", !h && dk.bhBelirsizKarar?.[E.kimlik]?.eposta === "akcangroupotomotiv@gmail.com" && dk.bhBelirsizGecmis?.length === 1, h);
+    // 60 eş zamanlı bağlantı: kararı yalnızca yönetici yazabilir, kimse belirsiz listeyi değiştiremez
+    const coklu = [];
+    for (let i = 0; i < 30; i++) { const b = await yeniBag(); await olarak(b, "authenticated", i % 2 ? "usta@prova.test" : "akcangroupotomotiv@gmail.com"); coklu.push(b); }
+    const veri = await oku1();
+    const sonuclar = await Promise.all(coklu.map((b, i) => upsert(b, { ...veri, bhBelirsiz: [], bhBelirsizKarar: { ...veri.bhBelirsizKarar, [E.kimlik]: { karar: i % 2 ? "var" : "gonder", zaman: 1234 } } })));
+    const dk2 = await oku1();
+    ok("014 (canlı kopyası): 30 eş zamanlı yazımda usta kararları reddedildi, belirsiz liste değişmedi", sonuclar.filter((x, i) => i % 2 && /AKCAN_YETKI/.test(x || "")).length === 15 && dk2.bhBelirsiz.length === 1 && dk2.bhBelirsizKarar[E.kimlik].karar === "gonder", sonuclar.filter(Boolean).length + " red");
+    for (const b of [...coklu, Sv, U, Y]) await b.end();
+    await c.query("update docs set data=$3::jsonb where col=$1 and id=$2", [sc, si, JSON.stringify(sd)]);
+    await c.query(`update docs set data = jsonb_set(data,'{liste}', (select jsonb_agg(x) from jsonb_array_elements(data->'liste') x where x->>'eposta' <> 'usta@prova.test')) where col='ayarlar' and id='kullanicilar'`);
+    const G12 = await goruntu(c);
+    ok("014 denemeleri sonrası: iş verileri ve toplamlar değişmedi (A, B)", JSON.stringify(G12.A) === JSON.stringify(G0.A) && JSON.stringify(G12.B) === JSON.stringify(G0.B));
+  }
+
   // ---- 7) ÇOK BAĞLANTILI EŞ ZAMANLI KİLİT (gerçek PostgreSQL, ayrı oturumlar)
   const hedef = satirlar.find((r) => r[0] === "satislar" && r[2].bhGuid) || satirlar.find((r) => r[0] === "satislar");
   const [col, id] = hedef;
@@ -265,7 +306,14 @@ async function goruntu(c) {
   await c.query("update docs set data=$3::jsonb where col=$1 and id=$2", [col, id, JSON.stringify(hedef[2])]);
   for (const b of baglar) await b.end();
 
-  // ---- 8) Geri dönüş (sıra: 013 → 012 → 011 → 010 → 009)
+  // ---- 8) Geri dönüş (sıra: 014 → 013 → 012 → 011 → 010 → 009)
+  const once014 = JSON.stringify((await c.query("select col,id,data from docs order by col,id")).rows);
+  await c.query(oku("supabase/geri_donus/014_geri.sql"));
+  const G3b = await goruntu(c);
+  ok("014 geri dönüşü (bağımsız) yalnızca kendi tetikleyicisini kaldırdı (009–013 duruyor), veri birebir aynı",
+    Number(G3b.D[0].yeni_fonksiyon_sayisi) === 6 && !/akcan_bh_belirsiz_koru/.test(G3b.D[0].tetikleyiciler) && /akcan_belge_kimlik_koru, akcan_bh_alan_koru, akcan_bh_yetki_koru/.test(G3b.D[0].tetikleyiciler) && JSON.stringify((await c.query("select col,id,data from docs order by col,id")).rows) === once014, G3b.D[0].tetikleyiciler);
+  await c.query(oku("supabase/geri_donus/014_geri.sql"));
+  ok("014 geri dönüşü ikinci kez çalıştırılabiliyor", true);
   await c.query(oku("supabase/geri_donus/013_geri.sql"));
   const G3a = await goruntu(c);
   ok("013 geri dönüşü yalnızca kendi tetikleyicisini kaldırdı (009–012 duruyor), veri aynı",
@@ -282,12 +330,12 @@ async function goruntu(c) {
   await olarak(c, "authenticated", "yabanci@ornek.com");
   ok("Geri dönüş sonrası (liste duruyor): yabancı yine erişemiyor", (await say(c, "select count(*) n from docs")) === 0);
   await sifirla(c);
-  await c.query(oku("supabase/geri_donus/013_geri.sql")); await c.query(oku("supabase/geri_donus/012_geri.sql")); await c.query(oku("supabase/geri_donus/011_geri.sql")); await c.query(oku("supabase/geri_donus/010_geri.sql")); await c.query(oku("supabase/geri_donus/009_geri.sql"));
+  await c.query(oku("supabase/geri_donus/014_geri.sql")); await c.query(oku("supabase/geri_donus/013_geri.sql")); await c.query(oku("supabase/geri_donus/012_geri.sql")); await c.query(oku("supabase/geri_donus/011_geri.sql")); await c.query(oku("supabase/geri_donus/010_geri.sql")); await c.query(oku("supabase/geri_donus/009_geri.sql"));
   ok("Geri dönüş betikleri ikinci kez çalıştırılabiliyor", true);
   // ---- 9) Yeniden uygulama
-  await c.query(oku("supabase/migrations/009_guvenlik_yonetici.sql")); await c.query(oku("supabase/migrations/010_bh_kilit.sql")); await c.query(oku("supabase/migrations/011_bh_yetki.sql")); await c.query(oku("supabase/migrations/012_tahsilat_yetki.sql")); await c.query(oku("supabase/migrations/013_belge_kimlik_koruma.sql"));
+  await c.query(oku("supabase/migrations/009_guvenlik_yonetici.sql")); await c.query(oku("supabase/migrations/010_bh_kilit.sql")); await c.query(oku("supabase/migrations/011_bh_yetki.sql")); await c.query(oku("supabase/migrations/012_tahsilat_yetki.sql")); await c.query(oku("supabase/migrations/013_belge_kimlik_koruma.sql")); await c.query(oku("supabase/migrations/014_bh_belirsiz.sql"));
   const G4 = await goruntu(c);
-  ok("Geri dönüşten sonra yeniden uygulama sorunsuz, veri aynı", Number(G4.D[0].yeni_fonksiyon_sayisi) === 6 && JSON.stringify(G4.A) === JSON.stringify(G0.A));
+  ok("Geri dönüşten sonra yeniden uygulama sorunsuz, veri aynı", Number(G4.D[0].yeni_fonksiyon_sayisi) === 7 && JSON.stringify(G4.A) === JSON.stringify(G0.A));
 
   await c.end(); await admin.query(`drop database ${DB}`); await admin.end();
   console.log(`\n${sonuc.length - hata}/${sonuc.length} kontrol geçti`);

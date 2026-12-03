@@ -97,7 +97,7 @@ const sahte = path.join(__dirname, "_bh_sahte.mjs");
 
   // 6) Alış ödemesi
   await kur();
-  S.koy("alislar", "A1", { no: "ALS-1", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", ad: "Yağ filtresi", adet: 2, fiyat: 50, kdv: 20 }], odemeler: [{ t: 12, tutar: 120, yontem: "Nakit" }], iptal: false, bhAktarildi: false, guncelleme: 1 });
+  S.koy("alislar", "A1", { no: "ALS-1", tedarikciId: "T1", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", ad: "Yağ filtresi", adet: 2, fiyat: 50, kdv: 20 }], odemeler: [{ t: 12, tutar: 120, yontem: "Nakit" }], iptal: false, bhAktarildi: false, guncelleme: 1 });
   await B.isle("alislar", "A1"); r = S.al("alislar", "A1"); const aGuid = r.bhGonderilenOdeme[0].guid; S.durum.bh = [];
   S.koy("alislar", "A1", { ...r, odemeler: [], bhAktarildi: false });
   await B.isle("alislar", "A1"); await B.isle("alislar", "A1");

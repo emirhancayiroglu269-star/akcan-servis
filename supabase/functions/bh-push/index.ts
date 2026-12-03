@@ -468,7 +468,7 @@ async function alisGonder(r: Rec) {
   } else if (!r.bhGuid) {
     const kalemler = (r.kalemler || []).filter((k: Rec) => num(k.adet) > 0);
     if (!kalemler.length) throw new Error("Kalem yok");
-    let N = 0, T = 0; const details = [];
+    let N = 0, T = 0; const details: Rec[] = [];
     for (const k of kalemler) {
       const st = k.stokId ? await getDoc("stok", k.stokId) : null;
       const kdv = num(k.kdv), adet = num(k.adet), net = r2(adet * num(k.fiyat)), tax = r2(net * kdv / 100);

@@ -360,7 +360,7 @@ function hataMesaj(e){
   if(c==="revoked") return "Bu sayfaya erişim kapandı. Sayfayı yeniden açın.";
   return "Kaydedilemedi, bağlantıyı kontrol edip tekrar deneyin.";
 }
-const BH_ALAN=["bhGuid","bhUrl","bhGonderilenTahsilat","bhGonderilenOdeme","bhGonderilenOdemeler","bhFaturali","bhSon","bhId","bhKod","bhHata","bhGonderim","bhBelgeOzet","bhKilit","bhYarim","bhUyari","onay","onayGecmis","teklifToken"];
+const BH_ALAN=["bhGuid","bhUrl","bhGonderilenTahsilat","bhGonderilenOdeme","bhGonderilenOdemeler","bhFaturali","bhSon","bhId","bhKod","bhHata","bhGonderim","bhBelgeOzet","bhKilit","bhYarim","bhUyari","bhBelirsiz","bhFaturaKontrol","bhBelirsizGecmis","onay","onayGecmis","teklifToken"];
 function bhKoru(col,id,obj){
   const cur=col==="ayarlar"?null:S[col][id]; if(!cur) return obj;
   for(const k of BH_ALAN) if(cur[k]!==undefined) obj[k]=cur[k];
@@ -1238,9 +1238,23 @@ function kasaSecHTML(id,depo,yon,secili){
 }
 
 /* ---------- BizimHesap durumu ---------- */
+// S-3b: BizimHesap'a gidip gitmediği belirsiz tahsilat/ödemeler. Program otomatik tekrar göndermez; hesap
+// hareketlerinde işlem kimliğiyle arar. Bulunamazsa karar yalnızca yöneticinindir (sunucuda 014 ile korunur).
+function bhBelirsizHTML(col,r){
+  const l=(r&&r.bhBelirsiz)||[]; if(!l.length) return "";
+  const K=r.bhBelirsizKarar||{};
+  return `<div class="banner bad" style="margin-bottom:12px" data-bh-belirsiz="1"><b>BizimHesap'a gidip gitmediği belirsiz ${l.length===1?"bir işlem":l.length+" işlem"} var.</b> Program bunları otomatik tekrar göndermez; çift tahsilat olmaması için önce BizimHesap'ta aranır.${l.map(e=>{
+    const k=K[e.kimlik], kv=k&&Number(k.zaman)===Number(e.zaman)?k.karar:"";
+    const d=e.durum==="kontrol"?"BizimHesap hesap hareketlerinde otomatik aranıyor…":e.durum==="coklu"?"BizimHesap'ta bu işlem kimliğiyle birden fazla kayıt var; fazlasını BizimHesap'ta iptal edin.":"BizimHesap'ta bulunamadı. BizimHesap'ta kontrol edip karar verin.";
+    const btn=(karar,yazi)=>`<button class="btn sm" data-act="bhBelirsizKarar" data-col="${esc(col)}" data-id="${esc(r.id)}" data-kimlik="${esc(e.kimlik)}" data-karar="${karar}">${yazi}</button>`;
+    return `<div style="margin-top:8px">${TL(e.tutar)} · işlem kimliği <b>${esc(e.kimlik)}</b> · ${d}${kv?` <span class="muted">Karar: ${kv==="gonder"?"yeniden gönder":"BizimHesap'ta var"} — işleniyor…</span>`:YON()?`<div style="margin-top:6px">${e.durum==="bulunamadi"?btn("gonder","BizimHesap'ta yok, gönder")+" ":""}${btn("var","BizimHesap'ta var, gönderilmiş say")}</div>`:""}</div>`; }).join("")}</div>`;
+}
 function bhDurumHTML(r){
   if(!r||!r.id) return "";
-  if(r.bhUyari) return `<div class="banner bad" style="margin-bottom:12px"><b>BizimHesap uyarısı:</b> ${esc(r.bhUyari)}${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}${r.bhFaturali?`<div style="margin-top:6px">Faturalaşmış belge programdan yeniden gönderilemez; düzeltmeyi BizimHesap'ta yapın.</div>`:YON()&&!r.bhYenidenGonder?`<div style="margin-top:8px"><button class="btn sm" data-act="bhYenidenGonder" data-id="${esc(r.id)}">BizimHesap'ta kontrol ettim, yeniden gönder</button></div>`:r.bhYenidenGonder?`<div style="margin-top:6px">Yeniden gönderim sırada…</div>`:""}</div>`;
+  return bhBelirsizHTML(M==="satis"?"satislar":M==="alis"?"alislar":"isemirleri",r)+bhDurumAna(r);
+}
+function bhDurumAna(r){
+  if(r.bhUyari) return `<div class="banner bad" style="margin-bottom:12px"><b>BizimHesap uyarısı:</b> ${esc(r.bhUyari)}${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}${r.bhFaturali?`<div style="margin-top:6px">Faturalaşmış belge programdan yeniden gönderilemez; düzeltmeyi BizimHesap'ta yapın.</div>`:(r.bhBelirsiz||[]).length?"":YON()&&!r.bhYenidenGonder?`<div style="margin-top:8px"><button class="btn sm" data-act="bhYenidenGonder" data-id="${esc(r.id)}">BizimHesap'ta kontrol ettim, yeniden gönder</button></div>`:r.bhYenidenGonder?`<div style="margin-top:6px">Yeniden gönderim sırada…</div>`:""}</div>`;
   if(r.iptal||r.durum==="İptal") return r.bhAktarildi&&!r.bhGuid?`<div class="banner" style="margin-bottom:12px;background:var(--gray-soft);color:var(--muted)">BizimHesap'taki kayıt da iptal edildi.</div>`:r.bhAktarildi===false?`<div class="banner warn" style="margin-bottom:12px">İptal BizimHesap'a gönderiliyor…</div>`:"";
   if(r.bhHata) return `<div class="banner bad" style="margin-bottom:12px">BizimHesap'a gönderilemedi: ${esc(r.bhHata)}. Birkaç dakika içinde tekrar denenecek.</div>`;
   if(r.bhAktarildi&&r.bhGuid&&!r.bhFaturali) return `<div class="banner warn" style="margin-bottom:12px">BizimHesap'ta taslak sipariş olarak duruyor. Stoktan düşmesi için BizimHesap'ta faturalaştırın.${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}</div>`;
@@ -1399,6 +1413,7 @@ function alisHTML(){
 function tedHTML(){
   const t=F, al=list("alislar").filter(a=>a.tedarikciId===t.id).sort((x,y)=>(y.tarih||0)-(x.tarih||0));
   return `<div class="hd"><h2>${esc(t.ad||"Tedarikçiye ödeme")}</h2><button class="btn" data-act="kapat">Kapat</button></div>
+  ${t.id?bhBelirsizHTML("tedarikciler",S.tedarikciler[t.id]||t):""}
   ${t.id?`<div class="tiles"><div class="tile hl"><div class="k">BizimHesap bakiyesi</div><div class="v">${TL(t.bakiye)}</div></div><div class="tile"><div class="k">Programdan alış</div><div class="v">${TL(al.filter(a=>!a.iptal).reduce((s,a)=>s+alisTop(a).genel,0))}</div></div></div>
   <p class="muted" style="margin:0">${esc([t.tel,t.adres,t.vergiNo?"VKN "+t.vergiNo:""].filter(Boolean).join(" · "))}</p>`:`<label class="f">Tedarikçi<select id="t-sec" data-m="secId"><option value="">Seçin</option>${list("tedarikciler").sort((a,b)=>String(a.ad).localeCompare(String(b.ad),"tr")).map(x=>`<option value="${esc(x.id)}">${esc(x.ad)}</option>`).join("")}</select></label>`}
   <div class="sec"><h3>Ödeme yap</h3><div class="toolbar"><input id="t-od-tutar" placeholder="Tutar" inputmode="decimal" style="width:130px"><select id="t-od-yon" style="width:auto" data-tyon="1">${opt(["Nakit","Kredi Kartı","Havale/EFT"],"Nakit")}</select><span id="t-od-kasa-k">${kasaSecHTML("t-od-kasa","","Nakit")}</span><input id="t-od-not" placeholder="Açıklama" style="max-width:200px"><button class="btn sm pri" data-act="tedOdemeKaydet">Ödemeyi kaydet</button></div>
@@ -1724,6 +1739,7 @@ function musHTML(){ const m=F, yeni=!m.id; const b=yeni?0:musteriBakiye(m.id);
     har.sort((x,y)=>(y.t||0)-(x.t||0)); }
   const inp=(k,l,t)=>`<label class="f">${l}<input id="m-${k}" data-m="${k}" value="${esc(m[k]||"")}"${t?` type="${t}"`:""}></label>`;
   return `<div class="hd"><h2>${yeni?"Yeni müşteri":esc(m.ad)}</h2><button class="btn" data-act="kapat">Kapat</button></div>
+  ${yeni?"":bhBelirsizHTML("musteriler",S.musteriler[m.id]||m)}
   ${yeni?"":`<div class="tiles"><div class="tile hl yon-only"><div class="k">Bakiye</div><div class="v ${b>0?"late":""}">${TL(b)}</div></div><div class="tile"><div class="k">Araç</div><div class="v">${ar.length}</div></div></div>`}
   <div class="fg">${inp("ad","Ad soyad / firma")}${inp("tel","Telefon","tel")}${inp("eposta","E-posta","email")}${inp("vergi","Vergi no / TC")}<span class="yon-only" style="display:contents">${inp("devir","Devir bakiyesi (₺, + borç / − avans)")}</span></div>
   <div class="fg" style="margin-top:10px"><label class="f">Adres<textarea id="m-adres" data-m="adres">${esc(m.adres||"")}</textarea></label><label class="f">Not<textarea id="m-not" data-m="not">${esc(m.not||"")}</textarea></label></div>
@@ -1940,6 +1956,15 @@ const ACT={
     const msg=r.bhGuid?`${r.no}: Program BizimHesap'taki eski taslağı İPTAL EDİP belgeyi güncel haliyle yeniden gönderecek. Eski taslağı BizimHesap'ta elle silmeyin. Devam edilsin mi?`:`${r.no}: BizimHesap'ta bu numarayla bir belge ya da tahsilat OLMADIĞINI kontrol ettiniz mi? Varsa ikinci kayıt oluşur.`;
     if(!await onay(msg,"Evet, yeniden gönder")) return;
     try{ await put(col,r.id,Object.assign({},r,{bhYenidenGonder:true,bhAktarildi:false})); toast("Yeniden gönderim sıraya alındı"); if(M) kapat(); }catch(e){ toast(hataMesaj(e)); } },
+  bhBelirsizKarar:async d=>{ const col=d.col, r=S[col]&&S[col][d.id]; if(!r) return;
+    const e=(r.bhBelirsiz||[]).find(x=>x.kimlik===d.kimlik); if(!e){ toast("Bu işlem artık belirsiz değil"); return; }
+    if(d.karar==="gonder"&&e.durum!=="bulunamadi"){ toast("Otomatik kontrol bitmeden yeniden gönderilemez"); return; }
+    const ad=r.no||r.ad||"";
+    const msg=d.karar==="gonder"?`${ad}: ${TL(e.tutar)} tutarındaki işlem (${e.kimlik}) BizimHesap'ta bulunamadı. BizimHesap'ta bu tutarda ve bu işlem kimliğiyle bir tahsilat/ödeme OLMADIĞINI kontrol ettiniz mi? Program göndermeden hemen önce bir kez daha kontrol edecek; varsa göndermeyecek.`:`${ad}: ${TL(e.tutar)} tutarındaki işlemin (${e.kimlik}) BizimHesap'ta kayıtlı olduğunu kontrol ettiniz mi? Program bu işlemi gönderilmiş sayacak ve yeniden göndermeyecek.`;
+    if(!await onay(msg,d.karar==="gonder"?"Evet, gönder":"Evet, BizimHesap'ta var")) return;
+    const ek=col==="musteriler"||col==="tedarikciler"?{bhBekleyen:true}:{bhAktarildi:false};
+    const karar=Object.assign({},r.bhBelirsizKarar||{},{[e.kimlik]:{karar:d.karar,zaman:e.zaman}});
+    try{ await put(col,r.id,Object.assign({},r,{bhBelirsizKarar:karar},ek)); toast("Karar kaydedildi; BizimHesap eşitlemesi sıraya alındı"); if(M) kapat(); else render(); }catch(x){ toast(hataMesaj(x)); } },
   ozetAc:()=>{ UI.ozetGun=UI.kasaGun||dInput(Date.now()); M="ozet"; modalCiz(); },
   ozetKopyala:async()=>{ const t=gunOzeti(UI.ozetGun); try{ await navigator.clipboard.writeText(t); toast("Özet kopyalandı"); }catch(e){ prompt("Kopyalayın:",t); } },
   teklifKopyala:async()=>{ try{ await navigator.clipboard.writeText(teklifLink(F)); toast("Link kopyalandı"); }catch(e){ prompt("Linki kopyalayın:",teklifLink(F)); } },
@@ -2087,7 +2112,7 @@ const ACT={
   onayHayir:()=>{ const o=$("#onay-ov"); if(o) o.remove(); if(onayCb){const c=onayCb;onayCb=null;c(false);} }
 };
 
-for(const k of ["bhYenidenGonder","isSil","musSil","aracSil","stokSil","satisIptal","tahSil","giderSil","randevuSil","yedekSimdi","yedekIndir","yedekListe","alisKaydet","alisIptal","tedOdemeKaydet","ayarKaydet","bhKaydet","kulEkle","kulCikar"]){ const f=ACT[k]; if(f) ACT[k]=(...a)=>YON()?f(...a):toast("Bu işlem için yönetici yetkisi gerekir"); }
+for(const k of ["bhYenidenGonder","bhBelirsizKarar","isSil","musSil","aracSil","stokSil","satisIptal","tahSil","giderSil","randevuSil","yedekSimdi","yedekIndir","yedekListe","alisKaydet","alisIptal","tedOdemeKaydet","ayarKaydet","bhKaydet","kulEkle","kulCikar"]){ const f=ACT[k]; if(f) ACT[k]=(...a)=>YON()?f(...a):toast("Bu işlem için yönetici yetkisi gerekir"); }
 document.addEventListener("click",e=>{ const a=e.target.closest&&e.target.closest("a[data-rhat]"); if(!a) return; const x=S.randevular[a.dataset.rhat]; if(x) put("randevular",x.id,Object.assign({},x,{hatirlatildi:Date.now()})).then(renderSoon).catch(()=>{}); },true);
 document.addEventListener("click",e=>{
   if(!e.target.closest(".gsearch")) genelKapat();

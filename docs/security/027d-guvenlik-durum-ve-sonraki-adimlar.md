@@ -1,0 +1,85 @@
+# AKCAN ERP 360° — Güvenlik Durumu ve Sonraki Adımlar
+
+**Tarih:** 9 Aralık 2026  
+**Kapsam:** Yalnızca GitHub kaynak kodu ve daha önce kaydedilmiş inceleme bulguları  
+**Durum:** Belgelendirme kaydı — migration uygulaması veya canlı sistem değişikliği değildir.
+
+## 1. Çalışmanın sınırları
+
+Bu belge, GitHub'da görülen kaynak dosyalar ile önceki salt-okunur incelemelerin sonuçlarını ayırır. Canlı Supabase durumu bu çalışma sırasında doğrulanmamıştır.
+
+Bu çalışma kapsamında:
+- Supabase projesine bağlanılmadı.
+- SQL veya migration çalıştırılmadı.
+- Edge Function deploy edilmedi.
+- `main` dalına commit/merge yapılmadı.
+- Uygulama dosyaları veya veritabanı şeması değiştirilmedi.
+
+## 2. GitHub'da gözlenen durum
+
+İncelenen depo: `emirhancayiroglu269-star/akcan-servis`
+
+İncelenen güvenlik dalı: `duzeltme/guvenlik-bizimhesap`  
+İnceleme sırasında görülen dal başı: `1cad463631d6522d3670f9ea1f0505eb2e4513c7`
+
+İncelenen dalda `supabase/migrations` altında 001–015 dosyaları ve `supabase/geri_donus` altında 009–015 geri dönüş dosyaları görüldü. Aynı dalda `supabase/functions/kullanici-yonet/index.ts` dosyası da incelendi.
+
+İncelenen `main` dalında 001–008 migration dosyaları görüldü.
+
+**Önemli sınırlama:** 016–026 dosyaları, kontrol edilen GitHub dal ağaçlarında bulunamadı. Bu bulgu, dosyaların Claude'un veya geliştiricinin yerel çalışma alanında hiç bulunmadığını kanıtlamaz. Yerel çalışma alanı bu incelemede erişilebilir değildi.
+
+## 3. 009–015 migration dosyalarına ilişkin kaynak inceleme özeti
+
+| Migration | Kaynakta gözlenen koruma | İnceleme notu |
+|---|---|---|
+| 009 | Herkesi yönetici yapan boş liste geri dönüşü kaldırılıyor; izin listesi/kimlik bulunmadığında rol yok kabul ediliyor | Olumlu; canlıya uygulanmış olduğu doğrulanmadı |
+| 010 | Belge bazlı kilit ve BizimHesap alanlarının sınırlı güncellenmesi | Olumlu; RPC yetki ve argüman sınırları ayrıca denetlenmeli |
+| 011 | Belge iptali/silme/yeniden gönderme koşullarına trigger korumaları | Olumlu; çağrı yollarının tamamı ayrıca incelenmeli |
+| 012 | Tahsilat kayıtlarının değiştirilmesi/silinmesi için korumalar ve denetim izi | Olumlu; rol ve doğrudan RPC erişimi ayrıca doğrulanmalı |
+| 013 | Belge kimliği ve kolon eşleşmesinin korunması | Olumlu |
+| 014 | Belirsiz BizimHesap işlemlerinde yönetici kararı ve işlem-zamanı eşleştirmesi | Olumlu; eski/yeni Edge uyumu ayrıca doğrulanmalı |
+| 015 | Yeni kullanıcı kayıtlarının BizimHesap kimlik/ödeme işaretlerini kendiliğinden taşımasının engellenmesi | Olumlu |
+
+Bu tablo statik kaynak incelemesidir; test sonucu veya canlı güvenlik garantisi değildir.
+
+## 4. Kullanıcı yönetimi için açık uyumluluk riski
+
+İncelenen `supabase/functions/kullanici-yonet/index.ts` sürümünde:
+- Çağıranın oturumu doğrulanıyor ve yönetici rolü kontrol ediliyor.
+- Kullanıcı ekleme akışında e-posta üzerinden mevcut Auth hesabı bulunduğunda bu hesap kabul edilip izin listesine eklenebiliyor.
+- Bu akışta mevcut Auth UID ile onaylı UID–e-posta eşleşmesinin zorunlu olduğu gösterilemedi.
+
+Bu nedenle bu Edge Function sürümü, önceki tasarım notlarında tarif edilen 025 UID–e-posta bağlama yaklaşımıyla uyumlu kabul edilmemelidir. 025 ve 026 dosyaları/uyumlu Edge sürümü bulunup kaynak üzerinden doğrulanana kadar kullanıcı yönetimi güvenli olarak işaretlenmemelidir.
+
+## 5. 016–026 için önceki tasarım notlarının durumu
+
+Önceki çalışma raporlarında 016–026 aralığında ek veritabanı korumaları, kimlik eşleştirme ve yönetici hiyerarşisi tasarımları tartışılmıştır. Ancak bu belgede bu migration'ların gerçek SQL kaynakları mevcut değildir.
+
+Bu nedenle:
+- 016–026 uygulanmış veya GitHub'a kaydedilmiş gibi gösterilmemelidir.
+- İçerikleri tahmin edilerek yeniden oluşturulmamalıdır.
+- Yerel çalışma alanındaki dosyalar bulunmalı ve içerik/hash karşılaştırması yapılmalıdır.
+- 025 için tüm etkin kullanıcıların UID–e-posta eşleştirmesi ve kullanıcı yönetimi Edge geçiş planı doğrulanmalıdır.
+- 026 için mevcut iki yönetici hesabını kilitlemeyecek sahip/yönetici rol geçişi kanıtlanmalıdır.
+
+Önceki raporlarda geçen olası migration sırası bir uygulama talimatı değildir. Bağımlılıklar ve rollback etkileşimleri gerçek SQL üzerinden yeniden doğrulanmalıdır.
+
+## 6. Açık işler ve kabul koşulları
+
+1. Yerel çalışma alanındaki 016–026 ve geri dönüş dosyalarını bulmak.
+2. Yerel dosyaları GitHub dallarıyla yol, içerik ve hash bazında karşılaştırmak.
+3. 025 kimlik eşleştirmesinin tüm etkin kullanıcıları kapsadığını doğrulamak.
+4. 025/026 ile uyumlu `kullanici-yonet` Edge Function kaynağını doğrulamak.
+5. 010 ve 014 değişikliklerinin BizimHesap Edge akışlarıyla uyumluluğunu doğrulamak.
+6. Günlük satış, tahsilat, stok, servis emri ve BizimHesap süreçlerinin kesintiye uğramayacağı geçiş planını hazırlamak.
+7. Migration ve rollback sırasını gerçek dosyalar üzerinden incelemek; 009'un eski herkesi-yönetici davranışını geri getirebilecek şekilde geri alınmamasını sağlamak.
+8. Kod değişikliklerini ayrı bir dalda incelemeye açmak; `main` birleştirmesini ayrı onaya bırakmak.
+
+## 7. Güvenlik ve operasyon kararı
+
+**Şu anki karar: UYGULAMAYA HAZIR DEĞİL — kaynak ve uyumluluk doğrulaması bekleniyor.**
+
+Mevcut iki yönetici hesabı korunmalı. Günlük ERP operasyonları devam etmeli. Canlı Supabase, migration, deploy, Auth rol değişikliği veya kullanıcı hesabı işlemi için ayrıca açık ve kapsamı belirli onay alınmalıdır.
+
+---
+Bu belge, önceki inceleme bulgularının izlenebilir kaydıdır; bağımsız güvenlik denetimi, canlı ortam doğrulaması veya migration onayı yerine geçmez.

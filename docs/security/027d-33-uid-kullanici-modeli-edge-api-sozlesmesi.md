@@ -161,3 +161,87 @@ Auth Admin API ile Postgres tek atomik transaction paylaşmaz. Kullanıcı kald�
 - `supabase/migrations/009_guvenlik_yonetici.sql`
 - `supabase/migrations/010_bh_kilit.sql`
 - `supabase/migrations/011_bh_yetki.sql`
+
+
+## 11. API sözleşmesi için uygulama öncesi netleştirmeler
+
+Bu bölüm mevcut tasarımın belirsiz kalan noktalarını daraltır; yeni bir canlı API tanımı veya uygulama izni değildir.
+
+### 11.1 Ortak istek zarfı
+
+- Yalnızca `POST` ve JSON kabul edilir; bilinmeyen alanlar sessizce yok sayılmak yerine şema hatası üretir.
+- `request_id` UUID biçiminde zorunludur ve sunucu tarafındaki idempotency kaydıyla ilişkilendirilir.
+- `Authorization: Bearer` oturumu Supabase tarafından doğrulanır. İstek gövdesinden actor, actor rolü, Auth UID listesi, status, version veya audit alanı alınmaz.
+- Body boyutu, alan uzunlukları ve JSON derinliği sınırlanır; e-posta yalnızca davet iletişim adresidir.
+- GET, OPTIONS dışındaki methodlar ve desteklenmeyen operation adları reddedilir.
+
+### 11.2 Operation bazında zorunlu alanlar
+
+| Operation | Zorunlu alanlar | Sunucu tarafı koşul |
+|---|---|---|
+| `invite_create` | `request_id,email,role` | Aktif yönetici; rol allowlist; normalize edilmiş e-posta; aynı davet için idempotency |
+| `invite_accept` | `request_id,token` | Geçerli oturum; doğrulanmış e-posta; token hash eşleşmesi; tek kullanım |
+| `role_set` | `request_id,target_uid,role,expected_version` | Aktif yönetici; UID hedefi; CAS; son yönetici ve sahip koruması |
+| `user_disable` | `request_id,target_uid,expected_version` | Aktif yönetici; CAS; son yönetici koruması |
+| `user_enable` | `request_id,target_uid,expected_version` | Aktif yönetici; CAS; kaldırma/audit durumlarıyla çelişmeme |
+| `removal_begin` | `request_id,target_uid,expected_version` | Aktif yönetici; erişimi atomik kapatma; son yönetici koruması |
+| `removal_status` | `request_id,operation_id` | Yalnızca yetkili yönetici; minimum durum alanları |
+| `reconcile` | `request_id,operation_id` | Dar yetkili sunucu süreci; kullanıcı istemcisi Auth sonucunu taklit edemez |
+
+`removal_finalize` ve `reconcile` için Auth sonucunun istemci tarafından gönderilmesi kabul edilmez. Auth Admin çağrısının sonucu güvenilir sunucu yürütme bağlamından alınmalı; aksi halde istemci sahte başarı bildirerek kullanıcıyı yanlışlıkla `removed` durumuna taşıyabilir.
+
+### 11.3 Yanıt zarfı
+
+Başarılı yanıtın asgari biçimi:
+
+```json
+{
+  "ok": true,
+  "request_id": "uuid",
+  "operation_id": "uuid",
+  "code": "OK",
+  "result": {
+    "target_uid_masked": "…7f2a",
+    "role": "usta",
+    "status": "active",
+    "version": 5
+  }
+}
+```
+
+- Davet oluşturma yanıtı token'ı veya token hash'ini döndürmez.
+- UID maskesi yalnızca arayüz korelasyonu içindir; UID'nin kendisi yalnızca yetkili yönetici listeleme sözleşmesinde ve gerekli olduğunda verilir.
+- Listeleme ayrı bir yönetici operation'ı olmalı; sayfalama, alan allowlist'i ve maksimum sayfa boyutu tanımlanmalıdır.
+- Sağlayıcı hata metni, SQL detayı, stack trace, JWT, token veya secret yanıt gövdesine konmaz.
+- İstemci, HTTP status ile sabit `code` alanını birlikte değerlendirir; serbest metin hata mesajını program akışı için kullanmaz.
+
+### 11.4 Davet ve e-posta sahipliği
+
+- Davet e-postasının gönderilmiş olması kullanıcıya rol verildiği anlamına gelmez.
+- Davet kabulünde oturum UID'si ve doğrulanmış Auth e-postası, davetin hedef e-postasıyla normalize edilerek eşleşmelidir.
+- Aynı e-posta ile birden çok Auth UID görülürse otomatik seçim yapılmaz; davet kabulü reddedilir ve yönetici incelemesine bırakılır.
+- E-posta değişimi, mevcut UID'nin profil snapshot'ını günceller; rolü başka UID'ye taşımaz.
+- Davet iptali, token hash'i ve davet kaydı üzerinden yapılır; daha önce kabul edilmiş davet tekrar kullanılamaz.
+
+### 11.5 Yönetici kurtarma ve iki mevcut yönetici
+
+- İki mevcut yöneticinin UID değerleri bu belgede veya istemciye açık konfigürasyonda sabitlenmez.
+- UID'ler yalnızca yetkili Auth envanterinden doğrulanmalı; bu belgeye kişisel e-posta/UID çifti kopyalanmamalıdır.
+- Geçiş kontrol listesinde iki hesap için ayrı ayrı doğrulama kanıtı tutulur; birinin testi diğerinin yerine geçmez.
+- Sahip/kurtarma işlemi normal kullanıcı yönetimi endpoint'inden ayrıdır; çok adımlı, kayıtlı ve ayrı onaylı süreç olmadan sahiplik devri yapılmaz.
+- Son aktif yönetici kontrolü yalnızca UI'da değil, aynı transaction içinde kilit altında yapılır.
+
+### 11.6 Sürüm ve geçiş uyumluluğu
+
+- `version` monoton artar; rol/status değişikliğinde ve yönetim açısından önemli her profil değişikliğinde artış politikası tek biçimde uygulanır.
+- Eski `islem: ekle/rol/cikar` payload'ları UID endpoint'inde açıkça reddedilir; eski e-posta tabanlı payload'a sessiz fallback yapılmaz.
+- Yeni istemci ile eski Edge Function veya eski istemci ile yeni Edge Function kombinasyonları için sürüm kapısı belirlenmeden rollout başlatılmaz.
+- JSONB `ayarlar/kullanicilar` geçişte çift yazılan ikinci rol kaynağı olamaz; salt-okunur uyumluluk ve kaldırma tarihi ayrı kararlaştırılır.
+
+### 11.7 Bu sözleşmenin doğrulama durumu
+
+- Veri modeli ve operation alanları dokümantasyon seviyesinde gözden geçirildi.
+- SQL/RPC, Edge Function veya istemci uygulaması bu çalışmada değiştirilmedi.
+- PGlite/Edge/Auth testleri bu otomasyon çalışmasında çalıştırılmadı.
+- Canlı veya kopya Supabase'e bağlanılmadı; iki mevcut yöneticinin UID'si veya oturumları yeniden sorgulanmadı.
+- Davet sağlayıcısı, token ömrü, sahip/kurtarma politikası ve rol bazlı yönetim yetkileri uygulama öncesi ürün kararı olarak açık kalır.

@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-test
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,7 +43,8 @@ jobs:
               const html=fs.readFileSync(f,"utf8");
               let count=0;
               for (const match of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
-                const file="/tmp/"+f+"."+count+++".js";
+                const file="/tmp/"+f+"."+count+".js";
+                count++;
                 fs.writeFileSync(file,match[1]);
                 cp.execFileSync("node",["--check",file],{stdio:"inherit"});
               }

@@ -262,7 +262,9 @@ update public.docs set data=data || '{"not":"snapshot immutability test"}'::json
 where col='satislar' and id='snapshot-sale';
 insert into public.docs(col,id,data) values
   ('satislar','snapshot-sale-after-cost-change',
-   '{"kalemler":[{"stokId":"test-stok","alis":1},{"stokId":"test-stok-2","alis":2}]}'::jsonb);
+   '{"kalemler":[{"stokId":"test-stok","alis":1},{"stokId":"test-stok-2","alis":2}]}'::jsonb),
+  ('satislar','snapshot-sale-no-cost-at-time',
+   '{"kalemler":[{"stokId":"test-stok-no-cost","alis":999,"fiyat":200}]}'::jsonb);
 reset role;
 
 set role authenticated;
@@ -282,6 +284,17 @@ begin
   select data into d from public.docs where col='maliyet' and id='fis:satislar:snapshot-sale-after-cost-change';
   if d->'alis'->>'test-stok' <> '175.00' or d->'alis'->>'test-stok-2' <> '275.00' then
     raise exception 'Yeni satış güncel maliyetleri snapshot olarak almadı: %', d;
+  end if;
+
+  -- İşlem anında maliyeti olmayan ürün için null snapshot tutulmalı.
+  update public.docs set data='{"alis":50.00}'::jsonb
+    where col='maliyet' and id='test-stok-no-cost';
+  update public.docs set data=data || '{"not":"missing cost immutability"}'::jsonb
+    where col='satislar' and id='snapshot-sale-no-cost-at-time';
+  select data into d from public.docs where col='maliyet' and id='fis:satislar:snapshot-sale-no-cost-at-time';
+  if not ((d->'alis') ? 'test-stok-no-cost')
+     or (d->'alis'->'test-stok-no-cost') is distinct from 'null'::jsonb then
+    raise exception 'İşlem anında olmayan maliyet sonradan geçmiş fişe yazıldı: %', d;
   end if;
 end $;
 reset role;

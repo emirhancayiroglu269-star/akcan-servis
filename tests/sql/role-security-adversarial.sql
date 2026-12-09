@@ -34,8 +34,8 @@ begin
   if n <> 0 then raise exception 'Normal kullanıcı alış kaydını okuyabiliyor'; end if;
   select count(*) into n from public.docs where col='ayarlar' and id='kullanicilar';
   if n <> 0 then raise exception 'Normal kullanıcı yönetici listesini okuyabiliyor'; end if;
-  select count(*) into n from public.docs where col='genel' and id='test-genel';
-  if n <> 1 then raise exception 'Normal kullanıcı genel iş kaydını okuyamıyor'; end if;
+  select count(*) into n from public.docs where col='ayarlar' and id='genel';
+  if n <> 1 then raise exception 'Normal kullanıcı genel ayarları okuyamıyor'; end if;
   update public.docs set data='{"liste":[]}'::jsonb where col='ayarlar' and id='kullanicilar';
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'Normal kullanıcı rol listesini güncelledi'; end if;
@@ -59,7 +59,6 @@ do $$
 declare n integer;
 begin
   if public.akcan_rol() <> 'usta' then raise exception 'Usta rolü çözümlenemedi'; end if;
-  foreach n in array array[1] loop null; end loop;
   if (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')) <> 6 then
     raise exception 'Usta operasyon kayıtlarını okuyamıyor';
   end if;

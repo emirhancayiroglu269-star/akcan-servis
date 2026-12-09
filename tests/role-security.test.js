@@ -49,3 +49,5 @@ assert(!html.includes('id="k-sifre"'), "Yönetici geçici parola belirlememeli")
 assert(html.includes("davet e-postası"), "Arayüz e-posta daveti ve kullanıcı doğrulamasını açıklamalı");
 
 console.log("✓ UID tabanlı rol ve yetkilendirme güvenlik kontrolleri geçti");
+
+assert(migration.includes("email_confirmed_at is not null"), "Migration rol atamadan önce Auth e-posta doğrulamasını zorunlu tutmalı");

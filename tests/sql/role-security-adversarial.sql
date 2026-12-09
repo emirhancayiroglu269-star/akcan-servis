@@ -51,6 +51,63 @@ begin
 end $$;
 reset role;
 
+-- Usta: servis, araç, müşteri, stok, randevu ve paket kayıtları.
+set role authenticated;
+select set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated"}',false);
+do $$
+declare n integer;
+begin
+  if public.akcan_rol() <> 'usta' then raise exception 'Usta rolü çözümlenemedi'; end if;
+  foreach n in array array[1] loop null; end loop;
+  if (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')) <> 6 then
+    raise exception 'Usta operasyon kayıtlarını okuyamıyor';
+  end if;
+  if (select count(*) from public.docs where col in ('satislar','kasakapanis','giderler','alislar','tedarikciler','bhhareket','maliyet')) <> 0 then
+    raise exception 'Usta yetkisiz satış/kasa/finans kaydı okuyabiliyor';
+  end if;
+  if (select count(*) from public.docs where col='ayarlar' and id='genel') <> 1 then
+    raise exception 'Usta genel ayarları okuyamıyor';
+  end if;
+  insert into public.docs(col,id,data) values ('isemirleri','usta-yeni-is','{}'::jsonb);
+  begin
+    insert into public.docs(col,id,data) values ('satislar','usta-yasak-satis','{}'::jsonb);
+    raise exception 'Usta satış kaydı ekleyebildi';
+  exception when insufficient_privilege then null;
+  end;
+  update public.docs set data='{"x":1}'::jsonb where col='giderler' and id='test-gider';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'Usta gider kaydı güncelledi'; end if;
+  delete from public.docs where col='isemirleri' and id='usta-yeni-is';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'Usta kayıt silebildi'; end if;
+end $$;
+reset role;
+
+-- Kasiyer: usta ekranlarına ek olarak satış ve kasa kayıtları.
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}',false);
+do $$
+declare n integer;
+begin
+  if public.akcan_rol() <> 'kasiyer' then raise exception 'Kasiyer rolü çözümlenemedi'; end if;
+  if (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')) <> 8 then
+    raise exception 'Kasiyer izinli operasyon kayıtlarını okuyamıyor';
+  end if;
+  if (select count(*) from public.docs where col in ('giderler','alislar','tedarikciler','bhhareket','maliyet')) <> 0 then
+    raise exception 'Kasiyer yetkisiz finans kaydı okuyabiliyor';
+  end if;
+  insert into public.docs(col,id,data) values ('satislar','kasiyer-yeni-satis','{}'::jsonb);
+  insert into public.docs(col,id,data) values ('kasakapanis','kasiyer-yeni-kasa','{}'::jsonb);
+  begin
+    insert into public.docs(col,id,data) values ('giderler','kasiyer-yasak-gider','{}'::jsonb);
+    raise exception 'Kasiyer gider kaydı ekleyebildi';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 -- Yönetici rol listesine erişebilir ancak istemci üzerinden rol aynasını değiştiremez.
 set role authenticated;
 select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);

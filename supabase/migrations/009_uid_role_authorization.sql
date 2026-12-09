@@ -363,6 +363,77 @@ drop trigger if exists akcan_docs_strip_embedded_cost on public.docs;
 create trigger akcan_docs_strip_embedded_cost before insert or update of data,col on public.docs
 for each row execute function public.akcan_docs_strip_embedded_cost();
 
+-- Snapshot manager-controlled unit costs when a service order or sale is saved.
+-- Existing snapshots are immutable: later stock-cost changes must not rewrite history.
+-- The trigger runs for every operational role, while the protected collection remains
+-- readable/writable only through the existing manager RLS policy.
+create or replace function private.akcan_docs_snapshot_cost()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private
+as $
+declare
+  v_fis_id text;
+  v_existing jsonb := '{}'::jsonb;
+  v_snapshot jsonb := '{}'::jsonb;
+  v_item jsonb;
+  v_stock_id text;
+  v_cost jsonb;
+begin
+  if new.col not in ('isemirleri','satislar')
+     or jsonb_typeof(new.data->'kalemler') is distinct from 'array' then
+    return new;
+  end if;
+
+  v_fis_id := 'fis:' || new.col || ':' || new.id;
+  select coalesce(d.data->'alis','{}'::jsonb)
+    into v_existing
+    from public.docs d
+   where d.col='maliyet' and d.id=v_fis_id;
+
+  v_snapshot := coalesce(v_existing,'{}'::jsonb);
+
+  for v_item in
+    select value from jsonb_array_elements(new.data->'kalemler')
+  loop
+    v_stock_id := nullif(btrim(v_item->>'stokId'),'');
+    if v_stock_id is null or v_snapshot ? v_stock_id then
+      continue;
+    end if;
+
+    select d.data->'alis'
+      into v_cost
+      from public.docs d
+     where d.col='maliyet' and d.id=v_stock_id;
+
+    if v_cost is not null and v_cost <> 'null'::jsonb then
+      v_snapshot := jsonb_set(v_snapshot,array[v_stock_id],v_cost,true);
+    end if;
+  end loop;
+
+  if v_snapshot is distinct from coalesce(v_existing,'{}'::jsonb) then
+    insert into public.docs(col,id,data)
+    values ('maliyet',v_fis_id,jsonb_build_object('alis',v_snapshot))
+    on conflict (col,id) do update
+      set data = jsonb_build_object(
+            'alis',
+            coalesce(excluded.data->'alis','{}'::jsonb)
+            || coalesce(public.docs.data->'alis','{}'::jsonb)
+          ),
+          updated_at=now();
+  end if;
+
+  return new;
+end;
+$;
+revoke all on function private.akcan_docs_snapshot_cost() from public,anon,authenticated,service_role;
+drop trigger if exists akcan_docs_snapshot_cost on public.docs;
+create trigger akcan_docs_snapshot_cost
+after insert or update of data,col on public.docs
+for each row execute function private.akcan_docs_snapshot_cost();
+
+
 -- Kullanıcı rol listesinin aynası istemci tarafından değiştirilemez.
 -- Ekran izinleri UI kolaylığıdır; asıl veri sınırı bu RLS politikalarıdır.
 -- Bilinmeyen koleksiyonlar varsayılan olarak yalnızca yöneticiye açıktır.

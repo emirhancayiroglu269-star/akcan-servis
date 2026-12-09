@@ -23,6 +23,7 @@ assert(migration.includes("security invoker"), "Public RPC yüzeyleri invoker wr
 assert(migration.includes("revoke truncate, references, trigger on table public.docs from authenticated"), "Authenticated tablo seviyesinde tehlikeli ayrıcalıklardan arındırılmalı");
 assert(migration.includes("and not (col = 'ayarlar' and id = 'kullanicilar')"), "Kullanıcı rol aynası istemci yazma ve silme işlemlerine kapalı olmalı");
 assert(edge.includes('kendi.auth.getUser()'), "Çağıran Auth sunucusundan doğrulanmalı");
+assert(edge.includes(String.raw`/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/`), "E-posta doğrulama regex'i boşlukları ve nokta ayıracını doğru ele almalı");
 assert(edge.includes('kendi.rpc("akcan_rol")'), "Yönetici yetkisi sunucu tarafında doğrulanmalı");
 assert(edge.includes('sb.rpc("akcan_yonetici_rol_guncelle"'), "Rol yazımı güvenli RPC üzerinden yapılmalı");
 assert(edge.includes("hedef.uid === yapan.id"), "Kullanıcı kendi hesabını kaldıramamalı");

@@ -43,7 +43,7 @@ create table public.stok_son (
   ilk timestamptz
 );
 create or replace function public.bh_cagir(text)
-returns void language sql as $$ select $$;
+returns void language plpgsql as $ begin return; end; $;
 
 insert into auth.users(id,email) values
  ('11111111-1111-4111-8111-111111111111','admin1@example.test'),

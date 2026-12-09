@@ -8,7 +8,7 @@ const edge = fs.readFileSync(path.join(root, "supabase/functions/kullanici-yonet
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 assert(migration.includes("user_id uuid primary key references auth.users(id)"), "Rol tablosu Auth UID ile bağlı olmalı");
-assert(migration.includes("coalesce(\n    (select r.role"), "Bilinmeyen UID için varsayılan rol bulunmalı");
+assert(migration.includes("else coalesce(\n      (select r.role"), "Bilinmeyen UID için varsayılan rol bulunmalı");
 assert(migration.includes("'yok'"), "Kullanıcı kaydı bulunmazsa erişim kapalı olmalı");
 assert(!migration.includes("then 'yonetici'"), "Boş kullanıcı listesi yönetici yetkisi vermemeli");
 assert(migration.includes("lower(email) = lower(trim(v_item->>'eposta'))"), "Eski roller Auth hesabına kontrollü eşlenmeli");

@@ -20,7 +20,7 @@ assert(migration.includes("x.value->>'uid'=p_user_id::text"), "Rol RPC JSONB lis
 assert(migration.includes("pg_advisory_xact_lock(hashtext('akcan_user_roles_admin_lock'))"), "Eşzamanlı rol değişiklikleri transaction kilidiyle sıralanmalı");
 assert(migration.includes("revoke all on table private.akcan_user_roles from public, anon, authenticated, service_role"), "Rol tablosu istemci rollerine kapalı olmalı");
 assert(migration.includes("security invoker"), "Public RPC yüzeyleri invoker wrapper olmalı");
-assert(migration.includes("revoke truncate, references, trigger on table public.docs from authenticated"), "Authenticated tablo seviyesinde tehlikeli ayrıcalıklardan arındırılmalı");
+assert(migration.includes("revoke truncate, references, trigger, maintain on table public.docs from authenticated"), "Authenticated tablo seviyesinde gereksiz ve tehlikeli ayrıcalıklardan arındırılmalı");
 assert(migration.includes("and not (col = 'ayarlar' and id = 'kullanicilar')"), "Kullanıcı rol aynası istemci yazma ve silme işlemlerine kapalı olmalı");
 assert(edge.includes('kendi.auth.getUser()'), "Çağıran Auth sunucusundan doğrulanmalı");
 assert(edge.includes(String.raw`/^[^@\s]+@[^@\s]+\.[^@\s]+$/`), "E-posta doğrulama regex'i boşlukları ve nokta ayıracını doğru ele almalı");

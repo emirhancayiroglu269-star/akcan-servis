@@ -345,7 +345,7 @@ where d.col in ('isemirleri','satislar') and jsonb_typeof(d.data->'kalemler')='a
 and exists(select 1 from jsonb_array_elements(d.data->'kalemler') k where k ? 'alis');
 
 create or replace function public.akcan_docs_strip_embedded_cost()
-returns trigger language plpgsql set search_path=pg_catalog,public as $
+returns trigger language plpgsql set search_path=pg_catalog,public as $$
 begin
   if new.col='stok' then
     new.data := new.data - 'alis';
@@ -355,7 +355,7 @@ begin
         from jsonb_array_elements(new.data->'kalemler') with ordinality as item(k,ord)), '[]'::jsonb),true);
   end if;
   return new;
-end; $;
+end; $$;
 revoke all on function public.akcan_docs_strip_embedded_cost() from public,anon,authenticated;
 drop trigger if exists akcan_docs_strip_embedded_cost on public.docs;
 create trigger akcan_docs_strip_embedded_cost before insert or update of data,col on public.docs

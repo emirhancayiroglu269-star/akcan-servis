@@ -44,7 +44,7 @@ Bu sayılar yedek sonrası doğrulama için referanstır; geçiş gününde yeni
 Yedekleri Git deposunun dışında, erişimi kısıtlı ve şifreli bir klasöre alın. Örnek: `D:\AKCAN_BACKUPS\pre-role-migration\`.
 
 Ön koşullar:
-- Supabase CLI sürümünü `supabase --version` ile kontrol edin.
+- Kurulu global komut yerine doğruladığımız yerel çalıştırma biçimini kullanın: `npx.cmd supabase --version` (bu bilgisayarda `3.5.0` doğrulandı).
 - Docker Desktop çalışır durumda olmalı; CLI dump işlemi Docker içinde pg_dump çalıştırır.
 - Supabase Dashboard → Connect bölümünden doğru canlı projenin Session pooler bağlantı dizesini alın. Ağınız IPv6 destekliyorsa direct connection da kullanılabilir.
 - Veritabanı parolasını sohbet, GitHub, komut satırı argümanı, script dosyası veya loglara yazmayın. Aşağıdaki örnek PowerShell'de gizli girişle geçici ortam değişkeni kullanır.
@@ -61,13 +61,13 @@ try {
 New-Item -ItemType Directory -Force -Path "D:\AKCAN_BACKUPS\pre-role-migration" | Out-Null
 Set-Location "D:\AKCAN_BACKUPS\pre-role-migration"
 
-supabase db dump --remote="$env:SUPABASE_DB_URL" -f roles.sql --role-only
+npx.cmd supabase db dump --remote="$env:SUPABASE_DB_URL" -f roles.sql --role-only
 if ($LASTEXITCODE -ne 0) { throw "roles.sql yedeği başarısız" }
 
-supabase db dump --remote="$env:SUPABASE_DB_URL" -f schema.sql
+npx.cmd supabase db dump --remote="$env:SUPABASE_DB_URL" -f schema.sql
 if ($LASTEXITCODE -ne 0) { throw "schema.sql yedeği başarısız" }
 
-supabase db dump --remote="$env:SUPABASE_DB_URL" -f data.sql --use-copy --data-only
+npx.cmd supabase db dump --remote="$env:SUPABASE_DB_URL" -f data.sql --use-copy --data-only
 if ($LASTEXITCODE -ne 0) { throw "data.sql yedeği başarısız" }
 
 Get-Item .\roles.sql, .\schema.sql, .\data.sql | Select-Object Name, Length, LastWriteTime
@@ -78,6 +78,8 @@ Remove-Variable secure, bstr -ErrorAction SilentlyContinue
 ```
 
 Komut referansı: https://supabase.com/docs/reference/cli/supabase-db-dump
+
+Not: Windows PowerShell 5.1 ortamında `npm.ps1` çalıştırma ilkesi engeli görüldüğünden `npm.cmd` ve `npx.cmd` kullanılmalıdır. Bu makinede `npx.cmd supabase --version` sonucu `3.5.0`, `docker info --format "{{.ServerVersion}}"` sonucu `29.10.1` ve `wsl --version` sonucu `3.0.5.0` olarak doğrulanmıştır. CLI global kurulu değildir; komutlar `npx.cmd supabase ...` biçiminde çalıştırılmalıdır.
 
 **Kapsam sınırı:** Supabase CLI `db dump`, Supabase tarafından yönetilen `auth` ve `storage` şemalarını ve uzantıların yönettiği şemaları dışarıda bırakır. Varsayılan dump veri kayıtlarını ve özel rolleri de içermez; bu nedenle üç ayrı dump alınır. Bu üç dosya tek başına tam proje yedeği değildir.
 

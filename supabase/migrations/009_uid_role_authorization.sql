@@ -1,0 +1,291 @@
+-- FAZ 1 / GÖREV 2: UID tabanlı rol kaydı ve yetkilendirme sertleştirmesi
+-- Bu migration yalnızca PR içinde hazırlanır. Canlıya ayrıca onay olmadan uygulanmaz.
+
+begin;
+
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated, service_role;
+
+create table if not exists private.akcan_user_roles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null check (role in ('yonetici', 'usta', 'kasiyer')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+revoke all on table private.akcan_user_roles from public, anon, authenticated, service_role;
+
+-- Mevcut kullanıcı listesini e-posta ile Auth hesabına bağla; belirsiz eşleşmede
+-- migration durur. Herhangi bir varsayılan yönetici oluşturulmaz.
+do $$
+declare
+  v_roster jsonb;
+  v_new_roster jsonb := '[]'::jsonb;
+  v_item jsonb;
+  v_uid uuid;
+  v_count integer;
+  v_admin_count integer := 0;
+begin
+  select data->'liste' into v_roster
+  from public.docs
+  where col = 'ayarlar' and id = 'kullanicilar'
+  for update;
+
+  if v_roster is null or jsonb_typeof(v_roster) <> 'array' or jsonb_array_length(v_roster) = 0 then
+    raise exception 'Rol güvenliği migration durduruldu: kullanıcı listesi boş veya geçersiz. Önce hesap sahipliği ve yönetici listesi doğrulanmalı.';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(v_roster)
+  loop
+    if coalesce(v_item->>'rol','') not in ('yonetici','usta','kasiyer') then
+      raise exception 'Rol güvenliği migration durduruldu: geçersiz rol kaydı.';
+    end if;
+    if coalesce(trim(v_item->>'eposta'),'') = '' then
+      raise exception 'Rol güvenliği migration durduruldu: e-posta alanı eksik.';
+    end if;
+
+    select count(*), min(id) into v_count, v_uid
+    from auth.users
+    where lower(email) = lower(trim(v_item->>'eposta'))
+      and deleted_at is null
+      and coalesce(is_sso_user,false) = false;
+
+    if v_count <> 1 then
+      raise exception 'Rol güvenliği migration durduruldu: bir kullanıcı kaydı tek bir Auth UID ile eşleşmiyor.';
+    end if;
+
+    insert into private.akcan_user_roles(user_id, role)
+    values (v_uid, v_item->>'rol')
+    on conflict (user_id) do update
+      set role = excluded.role, updated_at = now();
+
+    if v_item->>'rol' = 'yonetici' then v_admin_count := v_admin_count + 1; end if;
+    v_new_roster := v_new_roster || jsonb_build_array(v_item || jsonb_build_object('uid', v_uid::text));
+  end loop;
+
+  if v_admin_count < 1 then
+    raise exception 'Rol güvenliği migration durduruldu: en az bir yönetici bulunmalı.';
+  end if;
+
+  update public.docs
+  set data = jsonb_set(data, '{liste}', v_new_roster, true), updated_at = now()
+  where col = 'ayarlar' and id = 'kullanicilar';
+
+  if not found then
+    raise exception 'Rol güvenliği migration durduruldu: kullanıcı ayar kaydı bulunamadı.';
+  end if;
+end $$;
+
+-- Tek yetki kaynağı Auth UID -> private role tablosudur.
+create or replace function private.akcan_rol()
+returns text
+language sql
+stable
+security definer
+set search_path = pg_catalog, private, auth
+as $$
+  select coalesce(
+    (select r.role from private.akcan_user_roles r where r.user_id = auth.uid()),
+    'yok'
+  );
+$$;
+revoke all on function private.akcan_rol() from public, anon;
+grant execute on function private.akcan_rol() to authenticated, service_role;
+
+-- İstemci uyumluluğu için public RPC yalnızca invoker wrapper'dır.
+create or replace function public.akcan_rol()
+returns text
+language sql
+stable
+security invoker
+set search_path = pg_catalog, public, private
+as $$
+  select private.akcan_rol();
+$$;
+revoke all on function public.akcan_rol() from public, anon;
+grant execute on function public.akcan_rol() to authenticated, service_role;
+
+-- Rol ekleme/değiştirme/silme yalnızca service_role kullanan kullanıcı-yonet
+-- Edge Function üzerinden yapılabilir. Rol tablosu ve UI aynası tek transaction'dır.
+create or replace function public.akcan_yonetici_rol_guncelle(
+  p_user_id uuid,
+  p_eposta text,
+  p_ad text,
+  p_rol text,
+  p_islem text default 'upsert'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private, auth
+as $$
+declare
+  v_email text := lower(trim(coalesce(p_eposta,'')));
+  v_list jsonb;
+  v_next jsonb;
+  v_match_count integer;
+  v_admin_count integer;
+  v_auth_email text;
+begin
+  if coalesce(auth.jwt()->>'role','') <> 'service_role' then
+    raise exception 'Bu işlem yalnızca güvenilir sunucu tarafından yapılabilir.' using errcode = '42501';
+  end if;
+
+  if p_user_id is null then raise exception 'Auth UID zorunludur.'; end if;
+
+  select lower(email) into v_auth_email
+  from auth.users where id = p_user_id and deleted_at is null;
+
+  if p_islem = 'cikar' then
+    select count(*) into v_admin_count
+    from private.akcan_user_roles
+    where role = 'yonetici' and user_id <> p_user_id;
+    if v_admin_count < 1 then raise exception 'En az bir yönetici kalmalı.'; end if;
+
+    delete from private.akcan_user_roles where user_id = p_user_id;
+
+    select coalesce(jsonb_agg(value order by ord), '[]'::jsonb)
+    into v_next
+    from jsonb_array_elements(coalesce((
+      select data->'liste' from public.docs where col='ayarlar' and id='kullanicilar'
+    ), '[]'::jsonb)) with ordinality as x(value,ord)
+    where value->>'uid' <> p_user_id::text;
+
+  elsif p_islem = 'upsert' then
+    if p_rol not in ('yonetici','usta','kasiyer') then raise exception 'Geçersiz rol.'; end if;
+    if v_auth_email is null or v_auth_email <> v_email then
+      raise exception 'Auth UID ve e-posta eşleşmiyor.' using errcode = '42501';
+    end if;
+
+    if p_rol <> 'yonetici' then
+      select count(*) into v_admin_count
+      from private.akcan_user_roles
+      where role='yonetici' and user_id <> p_user_id;
+      if exists (select 1 from private.akcan_user_roles where user_id=p_user_id and role='yonetici')
+         and v_admin_count < 1 then
+        raise exception 'En az bir yönetici kalmalı.';
+      end if;
+    end if;
+
+    insert into private.akcan_user_roles(user_id,role)
+    values (p_user_id,p_rol)
+    on conflict (user_id) do update set role=excluded.role, updated_at=now();
+
+    select count(*) into v_match_count
+    from jsonb_array_elements(coalesce((
+      select data->'liste' from public.docs where col='ayarlar' and id='kullanicilar'
+    ), '[]'::jsonb)) x
+    where x->>'uid'=p_user_id::text;
+
+    select coalesce(jsonb_agg(
+      case when value->>'uid'=p_user_id::text then
+        value || jsonb_build_object('uid',p_user_id::text,'eposta',v_email,
+          'ad',coalesce(nullif(trim(p_ad),''),v_email),'rol',p_rol)
+      else value end order by ord
+    ), '[]'::jsonb)
+    into v_next
+    from jsonb_array_elements(coalesce((
+      select data->'liste' from public.docs where col='ayarlar' and id='kullanicilar'
+    ), '[]'::jsonb)) with ordinality as x(value,ord);
+
+    if v_match_count=0 then
+      v_next := v_next || jsonb_build_array(jsonb_build_object(
+        'uid',p_user_id::text,'eposta',v_email,'ad',coalesce(nullif(trim(p_ad),''),v_email),
+        'rol',p_rol,'eklenme',(extract(epoch from clock_timestamp())*1000)::bigint
+      ));
+    end if;
+  else
+    raise exception 'Geçersiz işlem.';
+  end if;
+
+  update public.docs
+  set data=jsonb_set(data,'{liste}',v_next,true), updated_at=now()
+  where col='ayarlar' and id='kullanicilar';
+
+  if not found then raise exception 'Kullanıcı listesi kaydı bulunamadı.'; end if;
+  return v_next;
+end;
+$$;
+revoke all on function public.akcan_yonetici_rol_guncelle(uuid,text,text,text,text) from public, anon, authenticated;
+grant execute on function public.akcan_yonetici_rol_guncelle(uuid,text,text,text,text) to service_role;
+
+-- Senkronizasyon gibi ayrıcalıklı iş yalnızca yöneticide; worker private şemada kalır.
+create or replace function private.akcan_simdi_esitle()
+returns void language plpgsql security definer
+set search_path = pg_catalog, private, public
+as $$
+begin
+  if private.akcan_rol() <> 'yonetici' then
+    raise exception 'Bu işlem yalnızca yönetici tarafından yapılabilir.' using errcode='42501';
+  end if;
+  perform public.bh_cagir('bh-push');
+  perform public.bh_cagir('bh-pull');
+  perform public.bh_cagir('bh-hareket');
+end;
+$$;
+revoke all on function private.akcan_simdi_esitle() from public, anon;
+grant execute on function private.akcan_simdi_esitle() to authenticated, service_role;
+
+create or replace function public.akcan_simdi_esitle()
+returns void language sql security invoker
+set search_path = pg_catalog, public, private
+as $$ select private.akcan_simdi_esitle(); $$;
+revoke all on function public.akcan_simdi_esitle() from public, anon;
+grant execute on function public.akcan_simdi_esitle() to authenticated, service_role;
+
+-- Stok raporlarının güvenli worker'ları private şemada; public fonksiyonlar invoker wrapper.
+create or replace function private.akcan_stok_tuketim(gun_sayisi integer default 30)
+returns table(stok_id text, depo text, tuketim numeric)
+language plpgsql stable security definer
+set search_path = pg_catalog, private, public
+as $$
+begin
+  if private.akcan_rol() = 'yok' then
+    raise exception 'Yetkisiz.' using errcode='42501';
+  end if;
+  if gun_sayisi < 1 or gun_sayisi > 400 then
+    raise exception 'Gün sayısı 1 ile 400 arasında olmalı.';
+  end if;
+  return query
+    select c.stok_id, c.depo, sum(c.cikis)
+    from public.stok_cikis c
+    where c.gun > (now() at time zone 'Europe/Istanbul')::date - gun_sayisi
+    group by c.stok_id,c.depo;
+end;
+$$;
+revoke all on function private.akcan_stok_tuketim(integer) from public, anon;
+grant execute on function private.akcan_stok_tuketim(integer) to authenticated, service_role;
+
+create or replace function public.akcan_stok_tuketim(gun_sayisi integer default 30)
+returns table(stok_id text, depo text, tuketim numeric)
+language sql stable security invoker
+set search_path = pg_catalog, public, private
+as $$ select * from private.akcan_stok_tuketim(gun_sayisi); $$;
+revoke all on function public.akcan_stok_tuketim(integer) from public, anon;
+grant execute on function public.akcan_stok_tuketim(integer) to authenticated, service_role;
+
+create or replace function private.akcan_stok_izleme_baslangic()
+returns timestamptz language plpgsql stable security definer
+set search_path = pg_catalog, private, public
+as $$
+begin
+  if private.akcan_rol() = 'yok' then return null; end if;
+  return (select min(ilk) from public.stok_son);
+end;
+$$;
+revoke all on function private.akcan_stok_izleme_baslangic() from public, anon;
+grant execute on function private.akcan_stok_izleme_baslangic() to authenticated, service_role;
+
+create or replace function public.akcan_stok_izleme_baslangic()
+returns timestamptz language sql stable security invoker
+set search_path = pg_catalog, public, private
+as $$ select private.akcan_stok_izleme_baslangic(); $$;
+revoke all on function public.akcan_stok_izleme_baslangic() from public, anon;
+grant execute on function public.akcan_stok_izleme_baslangic() to authenticated, service_role;
+
+-- anon hiçbir iş verisine erişemez. authenticated yalnızca RLS ile sınırlandırılmış DML yapar.
+revoke all on table public.docs from anon;
+revoke truncate, references, trigger on table public.docs from authenticated;
+grant select, insert, update, delete on table public.docs to authenticated;
+
+commit;

@@ -431,12 +431,47 @@ async function verileriYukle(){
     renderSoon();
   }).subscribe();
 }
+function ilkSifreEkrani(){
+  mod="ilk_sifre"; $("#modal").innerHTML=""; $("#gbar").style.display="none";
+  $("#nav").innerHTML=""; $("#foot").textContent="";
+  $("#main").innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
+    <h2>Hesabınızı tamamlayın</h2>
+    <p>Davetiniz doğrulandı. AKCAN ERP'ye devam etmeden önce kendi şifrenizi belirleyin.</p>
+    <form id="ilk-sifre-form" class="list" style="gap:10px">
+      <label class="f">Yeni şifre<input id="ilk-sifre-1" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="f">Yeni şifre (tekrar)<input id="ilk-sifre-2" type="password" autocomplete="new-password" minlength="12" required></label>
+      <small>En az 12 karakter; büyük harf, küçük harf ve rakam içermelidir.</small>
+      <button class="btn pri" type="submit">Şifremi belirle ve devam et</button>
+      <button class="btn" type="button" id="ilk-sifre-cikis">Çıkış yap</button>
+    </form></div>`;
+  $("#ilk-sifre-cikis").addEventListener("click",()=>sb.auth.signOut());
+  $("#ilk-sifre-form").addEventListener("submit",async ev=>{
+    ev.preventDefault();
+    const sifre=$("#ilk-sifre-1").value, tekrar=$("#ilk-sifre-2").value, btn=ev.target.querySelector('button[type="submit"]');
+    if(sifre!==tekrar){toast("Şifreler aynı değil.");return;}
+    if(sifre.length<12||!/[a-z]/.test(sifre)||!/[A-Z]/.test(sifre)||!/[0-9]/.test(sifre)){toast("Şifre en az 12 karakter olmalı; büyük harf, küçük harf ve rakam içermeli.");return;}
+    btn.disabled=true;btn.textContent="Şifre güvenli biçimde kaydediliyor…";
+    try{
+      const {data,error}=await sb.functions.invoke("kullanici-yonet",{body:{islem:"ilk_sifre",sifre}});
+      if(error||data?.hata) throw new Error((data&&data.hata)||(error&&error.message)||"Şifre kaydedilemedi.");
+      const {error:refreshError}=await sb.auth.refreshSession();
+      if(refreshError) throw refreshError;
+      await verileriYukle();
+    }catch(err){toast(hataMesaj(err));btn.disabled=false;btn.textContent="Şifremi belirle ve devam et";}
+  });
+}
 async function baslat(){
   const C=window.AKCAN_CONFIG||{};
   if(!window.supabase||!C.url||C.url.startsWith("__")){ mod="yerel"; yerelYukle(); $("#gbar").style.display=""; render(); return; }
   sb=window.supabase.createClient(C.url,C.key,{auth:{persistSession:true,autoRefreshToken:true}});
   const {data}=await sb.auth.getSession();
-  if(!data.session) girisEkrani(); else verileriYukle();
+  if(!data.session) girisEkrani();
+  else {
+    const {data:authData,error}=await sb.auth.getUser();
+    if(error||!authData?.user){girisEkrani("Oturum doğrulanamadı. Lütfen tekrar giriş yapın.");}
+    else if(authData.user.app_metadata?.akcan_password_setup_required===true) ilkSifreEkrani();
+    else verileriYukle();
+  }
   sb.auth.onAuthStateChange((ev)=>{ if(ev==="SIGNED_OUT") girisEkrani(); });
 }
 

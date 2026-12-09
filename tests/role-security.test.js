@@ -55,5 +55,5 @@ assert(migration.includes("private.akcan_docs_snapshot_cost()"), "İş emri ve s
 assert(migration.includes("security definer") && migration.includes("set search_path = pg_catalog, public, private"), "Snapshot trigger sabit search_path ile güvenli çalışmalı");
 assert(migration.includes("after insert or update of data,col on public.docs"), "Snapshot tetikleyicisi yeni ve güncellenen operasyon kayıtlarında çalışmalı");
 assert(migration.includes("v_snapshot ? v_stock_id"), "Mevcut maliyet snapshot değerleri sonradan değiştirilmemeli");
-assert(migration.replace(/\\s+/g," ").includes("coalesce(excluded.data->'alis','{}'::jsonb) || coalesce(public.docs.data->'alis','{}'::jsonb)"), "Eşzamanlı snapshot yazımları mevcut maliyetleri koruyarak birleştirilmeli");
+assert(migration.replace(/\s+/g," ").includes("coalesce(excluded.data->'alis','{}'::jsonb) || coalesce(public.docs.data->'alis','{}'::jsonb)"), "Eşzamanlı snapshot yazımları mevcut maliyetleri koruyarak birleştirilmeli");
 

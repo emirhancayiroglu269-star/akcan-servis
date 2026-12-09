@@ -26,6 +26,7 @@ assert(edge.includes('kendi.auth.getUser()'), "Çağıran Auth sunucusundan doğ
 assert(edge.includes(String.raw`/^[^@\s]+@[^@\s]+\.[^@\s]+$/`), "E-posta doğrulama regex'i boşlukları ve nokta ayıracını doğru ele almalı");
 assert(edge.includes('kendi.rpc("akcan_rol")'), "Yönetici yetkisi sunucu tarafında doğrulanmalı");
 assert(edge.includes('sb.rpc("akcan_yonetici_rol_guncelle"'), "Rol yazımı güvenli RPC üzerinden yapılmalı");
+assert(edge.includes("!yeniOlusturuldu && !target.email_confirmed_at"), "Mevcut Auth hesabına rol atamadan önce e-posta sahipliği doğrulanmalı");
 assert(edge.includes("hedef.uid === yapan.id"), "Kullanıcı kendi hesabını kaldıramamalı");
 assert(edge.includes('b.islem === "rol" && b.rol !== "yonetici"'), "Kullanıcı kendi yönetici yetkisini düşürememeli");
 assert(edge.includes('b.islem === "cikar"'), "Kendi hesabını kaldırma işlemi ayrıca engellenmeli");

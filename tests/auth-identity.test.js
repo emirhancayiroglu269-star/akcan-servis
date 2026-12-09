@@ -10,7 +10,9 @@ new vm.Script(appScript, { filename: "index.html:inline-script" });
 
 assert(html.includes('data-act="oturumKimlikDogrula"'), "Kimlik doğrulama kontrolü arayüzde bulunmalı");
 assert(appScript.includes("sb.auth.getUser()"), "Oturum kimliği Auth sunucusundan yeniden sorgulanmalı");
-assert(appScript.includes("u.id===ILK_YONETICI_KIMLIK.uid"), "UID eşleşmesi zorunlu olmalı");
-assert(appScript.includes("String(u.email).toLowerCase()===ILK_YONETICI_KIMLIK.eposta"), "E-posta ve UID birlikte eşleşmeli");
+assert(appScript.includes('"ROLE-001":{uid:"aaaaaaaa-0000-4000-8000-000000000001",eposta:"akcangroupotomotiv@gmail.com"}'), "ROLE-001 kimlik eşleştirmesi tanımlı olmalı");
+assert(appScript.includes('"ROLE-002":{uid:"bbbbbbbb-0000-4000-8000-000000000002",eposta:"kasiyer@ornek.test"}'), "ROLE-002 kimlik eşleştirmesi tanımlı olmalı");
+assert(appScript.includes("u.id===k.uid&&eposta===k.eposta"), "UID ve e-posta birlikte eşleşmeli");
+assert(appScript.includes("tanımlı ROLE-001 veya ROLE-002"), "Eşleşmeme mesajı iki hesabı da kapsamalı");
 assert(!appScript.includes("access_token"), "Access token uygulama arayüzünde gösterilmemeli");
 console.log("✓ ROLE-001 oturum kimliği kontrolü statik güvenlik testleri geçti");

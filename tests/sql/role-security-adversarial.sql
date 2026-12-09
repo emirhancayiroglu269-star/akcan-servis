@@ -18,6 +18,10 @@ begin
   if has_function_privilege('authenticated','public.akcan_yonetici_rol_guncelle(uuid,text,text,text,text)','EXECUTE') then
     raise exception 'authenticated yönetici rol RPC çağırabiliyor';
   end if;
+  if has_function_privilege('authenticated','private.akcan_docs_snapshot_cost()','EXECUTE')
+     or has_function_privilege('service_role','private.akcan_docs_snapshot_cost()','EXECUTE') then
+    raise exception 'Snapshot trigger fonksiyonu doğrudan istemci veya service_role tarafından çağrılabiliyor';
+  end if;
 end $$;
 
 -- Normal kullanıcı: hassas kayıtlar ve kullanıcı rol aynası görünmemeli/değişmemeli.

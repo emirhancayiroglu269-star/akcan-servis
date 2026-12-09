@@ -64,6 +64,7 @@ insert into public.docs(col,id,data) values
  ('isemirleri','test-is','{"kalemler":[{"stokId":"test-stok","alis":125.50,"fiyat":200}]}'::jsonb),
  ('stok','test-stok','{"alis":125.50,"ad":"Test Stok"}'::jsonb),
  ('stok','test-stok-2','{"alis":225.50,"ad":"Test Stok 2"}'::jsonb),
+ ('stok','test-stok-no-cost','{"ad":"Test Stok Without Cost"}'::jsonb),
  ('randevular','test-randevu','{}'::jsonb),
  ('paketler','test-paket','{}'::jsonb),
  ('satislar','test-satis','{"kalemler":[{"stokId":"test-stok","alis":125.50,"fiyat":200}]}'::jsonb),

@@ -26,14 +26,18 @@ assert(edge.includes('kendi.auth.getUser()'), "Çağıran Auth sunucusundan doğ
 assert(edge.includes(String.raw`/^[^@\s]+@[^@\s]+\.[^@\s]+$/`), "E-posta doğrulama regex'i boşlukları ve nokta ayıracını doğru ele almalı");
 assert(edge.includes('kendi.rpc("akcan_rol")'), "Yönetici yetkisi sunucu tarafında doğrulanmalı");
 assert(edge.includes('sb.rpc("akcan_yonetici_rol_guncelle"'), "Rol yazımı güvenli RPC üzerinden yapılmalı");
+assert(edge.includes("sb.auth.admin.inviteUserByEmail(eposta"), "Yeni kullanıcıya doğrulama daveti gönderilmeli");
+assert(!edge.includes("email_confirm: true"), "Yeni kullanıcı e-postası otomatik doğrulanmamalı");
 assert(edge.includes("!yeniOlusturuldu && !target.email_confirmed_at"), "Mevcut Auth hesabına rol atamadan önce e-posta sahipliği doğrulanmalı");
+assert(edge.includes("const { error: cleanupError } = await sb.auth.admin.deleteUser(target.id)"), "Rol yazımı başarısızsa davet hesabı temizliği sonucu denetlenmeli");
+assert(edge.includes("otomatik temizlenemedi"), "Temizlik başarısızlığı operatöre bildirilmeli");
 assert(edge.includes("hedef.uid === yapan.id"), "Kullanıcı kendi hesabını kaldıramamalı");
 assert(edge.includes('b.islem === "rol" && b.rol !== "yonetici"'), "Kullanıcı kendi yönetici yetkisini düşürememeli");
 assert(edge.includes('b.islem === "cikar"'), "Kendi hesabını kaldırma işlemi ayrıca engellenmeli");
 assert(migration.includes("if v_admin_count < 1 then raise exception 'En az bir yönetici kalmalı.'"), "Son yöneticiyi kaldırma işlemi engellenmeli");
 assert(!edge.includes("sb.auth.admin.deleteUser(hedef.id)"), "Yetki kaldırma Auth hesabını silmemeli");
 assert(edge.includes("UID tabanlı güvenli yapıya geçirilmemiş"), "Migration öncesi rol işlemleri fail-closed olmalı");
-assert(html.includes("Geçici şifre (en az 12 karakter)"), "Arayüz geçici parola politikasını göstermeli");
-assert(html.includes('id="k-sifre" type="password"'), "Geçici parola alanı gizli olmalı");
+assert(!html.includes('id="k-sifre"'), "Yönetici geçici parola belirlememeli");
+assert(html.includes("davet e-postası"), "Arayüz e-posta daveti ve kullanıcı doğrulamasını açıklamalı");
 
 console.log("✓ UID tabanlı rol ve yetkilendirme güvenlik kontrolleri geçti");

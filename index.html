@@ -919,7 +919,10 @@ function sifreHTML(){ return `<div class="hd"><h2>Şifre değiştir</h2><button 
   <p class="muted">${esc(KULLANICI.eposta)}</p>
   <div class="fg"><label class="f">Yeni şifre<input id="s-1" type="password" autocomplete="new-password"></label><label class="f">Yeni şifre (tekrar)<input id="s-2" type="password" autocomplete="new-password"></label></div>
   <div class="actions"><div class="l"></div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="sifreKaydet">Kaydet</button></div>`; }
-const ILK_YONETICI_KIMLIK={uid:"feabf446-3197-4f5e-a7c6-0638f1fc71a9",eposta:"akcangroupotomotiv@gmail.com"};
+const YONETICI_KIMLIKLERI={
+  "ROLE-001":{uid:"feabf446-3197-4f5e-a7c6-0638f1fc71a9",eposta:"akcangroupotomotiv@gmail.com"},
+  "ROLE-002":{uid:"cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0",eposta:"emirhancayiroglu269@gmail.com"}
+};
 function kullaniciHTML(){
   const L=((AY.kullanicilar||{}).liste||[]);
   return `<div class="card" style="margin-bottom:16px" id="kullanicilar"><h2>Kullanıcılar <span class="sub">her kişi kendi e-postası ve şifresiyle girer</span></h2>
@@ -1950,12 +1953,13 @@ const ACT={
       if(error) throw error;
       const u=data&&data.user;
       if(!u||!u.id||!u.email) throw new Error("Doğrulanmış kullanıcı bilgisi alınamadı");
-      const eslesme=u.id===ILK_YONETICI_KIMLIK.uid&&String(u.email).toLowerCase()===ILK_YONETICI_KIMLIK.eposta;
-      if(alan) alan.innerHTML=eslesme
-        ?'<div class="banner" style="background:var(--ok-soft);color:var(--ok)">TEKNİK DOĞRULAMA BAŞARILI · Açık Supabase oturumu ROLE-001 Auth hesabıyla eşleşiyor. Rol kaydı değiştirilmedi.</div>'
-        :'<div class="banner bad">EŞLEŞME YOK · Açık oturum ROLE-001 hesabıyla eşleşmiyor. Hiçbir değişiklik yapılmadı.</div>';
-      if(eslesme) toast("ROLE-001 oturum kimliği teknik olarak doğrulandı");
-      else toast("Oturum ROLE-001 ile eşleşmedi");
+      const eposta=String(u.email).toLowerCase();
+      const eslesenRol=Object.entries(YONETICI_KIMLIKLERI).find(([rol,k])=>u.id===k.uid&&eposta===k.eposta)?.[0]||null;
+      if(alan) alan.innerHTML=eslesenRol
+        ?'<div class="banner" style="background:var(--ok-soft);color:var(--ok)">TEKNİK DOĞRULAMA BAŞARILI · Açık Supabase oturumu '+esc(eslesenRol)+' Auth hesabıyla eşleşiyor. Rol kaydı değiştirilmedi.</div>'
+        :'<div class="banner bad">EŞLEŞME YOK · Açık oturum tanımlı ROLE-001 veya ROLE-002 Auth hesabıyla eşleşmiyor. Hiçbir değişiklik yapılmadı.</div>';
+      if(eslesenRol) toast(eslesenRol+" oturum kimliği teknik olarak doğrulandı");
+      else toast("Oturum tanımlı yönetici hesaplarıyla eşleşmedi");
     }catch(err){
       if(alan) alan.innerHTML='<div class="banner bad">Doğrulama yapılamadı. Oturum yenilenip tekrar denenmeli. Hiçbir değişiklik yapılmadı.</div>';
       toast("Oturum doğrulanamadı: "+hataMesaj(err));

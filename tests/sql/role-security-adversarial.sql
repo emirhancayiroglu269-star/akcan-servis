@@ -63,8 +63,16 @@ do $$
 declare n integer;
 begin
   if public.akcan_rol() <> 'usta' then raise exception 'Usta rolü çözümlenemedi'; end if;
-  if (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')) <> 6 then
-    raise exception 'Usta operasyon kayıtlarını okuyamıyor';
+  if (select count(*) from public.docs where
+      (col,id) in (
+        ('musteriler','test-musteri'),
+        ('araclar','test-arac'),
+        ('isemirleri','test-is'),
+        ('stok','test-stok'),
+        ('randevular','test-randevu'),
+        ('paketler','test-paket')
+      )) <> 6 then
+    raise exception 'Usta operasyon fixture kayıtlarını okuyamıyor';
   end if;
   if (select count(*) from public.docs where col in ('satislar','kasakapanis','giderler','alislar','tedarikciler','bhhareket','maliyet')) <> 0 then
     raise exception 'Usta yetkisiz satış/kasa/finans kaydı okuyabiliyor';

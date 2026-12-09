@@ -923,10 +923,16 @@ function sifreHTML(){ return `<div class="hd"><h2>Şifre değiştir</h2><button 
   <p class="muted">${esc(KULLANICI.eposta)}</p>
   <div class="fg"><label class="f">Yeni şifre<input id="s-1" type="password" autocomplete="new-password"></label><label class="f">Yeni şifre (tekrar)<input id="s-2" type="password" autocomplete="new-password"></label></div>
   <div class="actions"><div class="l"></div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="sifreKaydet">Kaydet</button></div>`; }
+const ILK_YONETICI_KIMLIK={uid:"feabf446-3197-4f5e-a7c6-0638f1fc71a9",eposta:"akcangroupotomotiv@gmail.com"};
 function kullaniciHTML(){
   const L=((AY.kullanicilar||{}).liste||[]);
   return `<div class="card" style="margin-bottom:16px" id="kullanicilar"><h2>Kullanıcılar <span class="sub">her kişi kendi e-postası ve şifresiyle girer</span></h2>
   ${L.length?`<div class="tw"><table><thead><tr><th>Ad</th><th>E-posta</th><th>Rol</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td>${esc(k.ad||"")}</td><td>${esc(k.eposta)}</td><td><select data-kulrol="${esc(k.eposta)}" style="width:auto"${k.eposta===String(KULLANICI.eposta).toLowerCase()?" disabled":""}>${["yonetici","usta","kasiyer"].map(r=>`<option value="${r}"${k.rol===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></td><td class="right">${k.eposta===String(KULLANICI.eposta).toLowerCase()?`<span class="muted">siz</span>`:`<button class="btn sm danger" data-act="kulCikar" data-v="${esc(k.eposta)}">Çıkar</button>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı eklenmedi; şu an giriş yapan herkes yönetici sayılıyor. İlk kullanıcıyı eklediğinizde siz (${esc(KULLANICI.eposta)}) otomatik olarak yönetici olarak listeye eklenirsiniz.</p>`}
+  <div class="sec" id="oturum-kimlik-kontrol"><h3>Hesap sahipliği doğrulaması</h3>
+    <p class="muted" style="font-size:13px">Açık oturum, Supabase Auth sunucusundan yeniden sorgulanır. Şifre veya oturum anahtarı gösterilmez; hiçbir rol değişikliği yapılmaz.</p>
+    <button class="btn" data-act="oturumKimlikDogrula">Açık oturumu teknik olarak doğrula</button>
+    <div id="oturum-kimlik-sonuc" role="status" aria-live="polite" style="margin-top:8px"></div>
+  </div>
   <h3 style="margin-top:14px">Yeni kullanıcı</h3>
   <div class="fg">
     <label class="f">Ad soyad<input id="k-ad" data-u="kAd" value="${esc(UI.kAd||"")}"></label>
@@ -1976,6 +1982,26 @@ const ACT={
   sifreKaydet:async()=>{ const a=$("#s-1").value, b=$("#s-2").value;
     if(a.length<8){ toast("Şifre en az 8 karakter olmalı"); return; } if(a!==b){ toast("İki şifre aynı değil"); return; }
     const {error}=await sb.auth.updateUser({password:a}); if(error){ toast(hataMesaj(error)); return; } toast("Şifreniz değiştirildi"); kapat(); },
+  oturumKimlikDogrula:async(d,el)=>{
+    if(!sb){toast("Bulut oturumu bulunamadı");return;}
+    if(el){el.disabled=true;el.textContent="Supabase oturumu doğrulanıyor…";}
+    const alan=$("#oturum-kimlik-sonuc");
+    try{
+      const {data,error}=await sb.auth.getUser();
+      if(error) throw error;
+      const u=data&&data.user;
+      if(!u||!u.id||!u.email) throw new Error("Doğrulanmış kullanıcı bilgisi alınamadı");
+      const eslesme=u.id===ILK_YONETICI_KIMLIK.uid&&String(u.email).toLowerCase()===ILK_YONETICI_KIMLIK.eposta;
+      if(alan) alan.innerHTML=eslesme
+        ?'<div class="banner" style="background:var(--ok-soft);color:var(--ok)">TEKNİK DOĞRULAMA BAŞARILI · Açık Supabase oturumu ROLE-001 Auth hesabıyla eşleşiyor. Rol kaydı değiştirilmedi.</div>'
+        :'<div class="banner bad">EŞLEŞME YOK · Açık oturum ROLE-001 hesabıyla eşleşmiyor. Hiçbir değişiklik yapılmadı.</div>';
+      if(eslesme) toast("ROLE-001 oturum kimliği teknik olarak doğrulandı");
+      else toast("Oturum ROLE-001 ile eşleşmedi");
+    }catch(err){
+      if(alan) alan.innerHTML='<div class="banner bad">Doğrulama yapılamadı. Oturum yenilenip tekrar denenmeli. Hiçbir değişiklik yapılmadı.</div>';
+      toast("Oturum doğrulanamadı: "+hataMesaj(err));
+    }finally{if(el){el.disabled=false;el.textContent="Açık oturumu teknik olarak doğrula";}}
+  },
   kulEkle:async(d,el)=>{ const e=String(UI.kEposta||"").trim();
     if(!e){ toast("E-posta girin"); return; } if(String(UI.kSifre||"").length<8){ toast("Geçici şifre en az 8 karakter olmalı"); return; }
     el.disabled=true; el.textContent="Ekleniyor…";

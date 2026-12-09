@@ -937,10 +937,9 @@ function kullaniciHTML(){
     <label class="f">Ad soyad<input id="k-ad" data-u="kAd" value="${esc(UI.kAd||"")}"></label>
     <label class="f">E-posta<input id="k-eposta" type="email" data-u="kEposta" value="${esc(UI.kEposta||"")}" autocomplete="off"></label>
     <label class="f">Rol<select id="k-rol" data-u="kRol">${["usta","kasiyer","yonetici"].map(r=>`<option value="${r}"${(UI.kRol||"usta")===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></label>
-    <label class="f">Geçici şifre (en az 12 karakter)<input id="k-sifre" type="password" data-u="kSifre" value="${esc(UI.kSifre||"")}" autocomplete="new-password"></label>
   </div>
   <div class="toolbar" style="margin-top:8px"><button class="btn pri" data-act="kulEkle">Kullanıcıyı ekle</button></div>
-  <p class="muted" style="font-size:13px;margin:6px 0 0"><b>Usta:</b> iş emirleri, araçlar, müşteriler, stok. <b>Kasiyer:</b> bunlara ek hızlı satış, tahsilat ve gün sonu kasa. İkisi de alış fiyatı, kâr, raporlar ve müşteri bakiyelerini görmez; silme ve iptal yapamaz. Geçici şifreyi kişiye siz iletin; girişten sonra "Şifre değiştir" ile kendi şifresini koyabilir.</p>
+  <p class="muted" style="font-size:13px;margin:6px 0 0"><b>Usta:</b> iş emirleri, araçlar, müşteriler, stok. <b>Kasiyer:</b> bunlara ek hızlı satış, tahsilat ve gün sonu kasa. İkisi de alış fiyatı, kâr, raporlar ve müşteri bakiyelerini görmez; silme ve iptal yapamaz. Kullanıcıya davet e-postası gönderilir; e-posta doğrulamasını tamamlayıp kendi şifresini belirleyerek giriş yapar.</p>
   </div>`;
 }
 async function kulIslem(govde){
@@ -1966,9 +1965,9 @@ const ACT={
     }finally{if(el){el.disabled=false;el.textContent="Açık oturumu teknik olarak doğrula";}}
   },
   kulEkle:async(d,el)=>{ const e=String(UI.kEposta||"").trim();
-    if(!e){ toast("E-posta girin"); return; } if(String(UI.kSifre||"").length<8){ toast("Geçici şifre en az 8 karakter olmalı"); return; }
-    el.disabled=true; el.textContent="Ekleniyor…";
-    try{ await kulIslem({islem:"ekle",eposta:e,ad:UI.kAd||"",rol:UI.kRol||"usta",sifre:UI.kSifre}); toast(`${e} eklendi. Geçici şifreyi kişiye iletin.`); UI.kAd="";UI.kEposta="";UI.kSifre="";UI.kRol="usta"; }
+    if(!e){ toast("E-posta girin"); return; }
+    el.disabled=true; el.textContent="Davet gönderiliyor…";
+    try{ await kulIslem({islem:"ekle",eposta:e,ad:UI.kAd||"",rol:UI.kRol||"usta"}); toast(`${e} adresine doğrulama daveti gönderildi.`); UI.kAd="";UI.kEposta="";UI.kRol="usta"; }
     catch(err){ toast(err.message); } render(); },
   kulCikar:async d=>{ if(!await onay(`${d.v} programdan çıkarılsın mı? Girişi de kapatılır.`,"Çıkar")) return;
     try{ await kulIslem({islem:"cikar",eposta:d.v}); toast("Kullanıcı çıkarıldı"); }catch(err){ toast(err.message); } render(); },

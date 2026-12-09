@@ -31,8 +31,14 @@ begin
   where col = 'ayarlar' and id = 'kullanicilar'
   for update;
 
-  if v_roster is null or jsonb_typeof(v_roster) <> 'array' or jsonb_array_length(v_roster) = 0 then
-    raise exception 'Rol güvenliği migration durduruldu: kullanıcı listesi boş veya geçersiz. Önce hesap sahipliği ve yönetici listesi doğrulanmalı.';
+  if v_roster is null then
+    raise exception 'Rol güvenliği migration durduruldu: kullanıcı listesi bulunamadı.';
+  end if;
+  if jsonb_typeof(v_roster) <> 'array' then
+    raise exception 'Rol güvenliği migration durduruldu: kullanıcı listesi geçersiz.';
+  end if;
+  if jsonb_array_length(v_roster) = 0 then
+    raise exception 'Rol güvenliği migration durduruldu: kullanıcı listesi boş.';
   end if;
 
   for v_item in select value from jsonb_array_elements(v_roster)
@@ -44,7 +50,7 @@ begin
       raise exception 'Rol güvenliği migration durduruldu: e-posta alanı eksik.';
     end if;
 
-    select count(*), min(id) into v_count, v_uid
+    select count(*) into v_count
     from auth.users
     where lower(email) = lower(trim(v_item->>'eposta'))
       and deleted_at is null
@@ -53,6 +59,13 @@ begin
     if v_count <> 1 then
       raise exception 'Rol güvenliği migration durduruldu: bir kullanıcı kaydı tek bir Auth UID ile eşleşmiyor.';
     end if;
+
+    select id into v_uid
+    from auth.users
+    where lower(email) = lower(trim(v_item->>'eposta'))
+      and deleted_at is null
+      and coalesce(is_sso_user,false) = false
+    limit 1;
 
     insert into private.akcan_user_roles(user_id, role)
     values (v_uid, v_item->>'rol')

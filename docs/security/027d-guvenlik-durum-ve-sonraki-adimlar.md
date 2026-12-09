@@ -83,3 +83,21 @@ Mevcut iki yönetici hesabı korunmalı. Günlük ERP operasyonları devam etmel
 
 ---
 Bu belge, önceki inceleme bulgularının izlenebilir kaydıdır; bağımsız güvenlik denetimi, canlı ortam doğrulaması veya migration onayı yerine geçmez.
+
+
+## 8. 9 Aralık 2026 sabah kontrolü — 027d-33/40
+
+**Kontrol edilen dal:** `docs/akcan-guvenlik-durum-027d`  
+**Kontrol öncesi HEAD:** `850303a0462118517612e43309741caaeb052af3`  
+**Bu kontrolün son HEAD'i:** `f15ab027a7e0caa06c192fcf4302fcf0be3336cf`
+
+Bu çalışmada:
+- 027d-33 UID kullanıcı modeli ve Edge Function API sözleşmesi yeniden okundu; operation bazlı alanlar, güvenli yanıt zarfı, davet/UID sahipliği, iki yönetici koruması, eski payload reddi ve doğrulama sınırları eklendi.
+- 027d-40 uygulama öncesi izlenebilirlik planı eklendi; kaynak bulguları, gereksinimler, gelecekteki kanıtlar, testler ve geçiş kapıları eşleştirildi.
+- 027d-33 ve 027d-40 GitHub dalından tekrar okunarak doğrulandı.
+
+**Bu çalışma sırasında yapılmayanlar:** Canlı veya kopya Supabase'e bağlanılmadı; Auth envanteri/secrets okunmadı; SQL/migration çalıştırılmadı veya uygulanmadı; Edge Function deploy edilmedi; uygulama kaynak kodu değiştirilmedi; `main` dalına işlem yapılmadı.
+
+**Açık engeller:** Migration drift ve checksum kanıtı tamamlanmadı. İki mevcut yöneticinin UID ve ayrı giriş testleri bu çalışmada yeniden doğrulanmadı. Davet sağlayıcısı/token ömrü, sahip-kurtarma politikası, CORS origin listesi ve bazı RPC rol kapsamları karara bağlanmadı.
+
+**Sonraki güvenli adım:** Yalnızca dokümantasyon dalında migration/trigger/RPC bağımlılıklarının statik envanterini ve eksik kanıt listesini tamamlamak. Kod uygulaması, izole Supabase bağlantısı, canlı değişiklik, deploy veya merge için ayrıca açık ve kapsamı belirli onay gerekir.

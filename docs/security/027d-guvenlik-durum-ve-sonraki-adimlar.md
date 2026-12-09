@@ -121,3 +121,24 @@ GitHub dal ağacı 128 yol olarak alındı ve recursive tree yanıtı truncated 
 **Sınırlar korundu:** Canlı/kopya Supabase'e bağlanılmadı; SQL/migration çalıştırılmadı veya uygulanmadı; Auth/rol/ayar değiştirilmedi; Edge deploy edilmedi; secrets okunmadı; uygulama kodu değiştirilmedi; main'e merge yapılmadı.
 
 **Açık engeller:** Canlı migration SQL/checksum uzlaştırması, gerçek DB katalog doğrulaması, rollback içeriklerinin tam analizi, iki yöneticinin ayrı UID/oturum kanıtları ve UID modeli uygulama testleri bekliyor. Yerel çalışma ağacının temizliği GitHub uzak deposundan doğrulanamaz.
+
+
+## 10. 9 Aralık 2026 — Beş uygulama aşaması canlı salt-okunur doğrulama
+
+**Yeni kayıt:** 027d-46 — Beş uygulama aşaması: canlı salt-okunur doğrulama ve engeller.
+
+Canlı `akcan-servis` projesi salt-okunur olarak yeniden kontrol edildi:
+- Proje `ACTIVE_HEALTHY`; 12 migration kaydı, repo dalında 15 migration dosyası.
+- Migration history saklanan statement metinleri ile 001–008 repo adayları normalize edilmiş içerik bazında karşılaştırıldı. 006, 007 ve 008'in 20261118070509 kaydı eşleşti; diğer karşılaştırmalar eşleşmedi. Bu, tam SQL/checksum köken kanıtı değildir.
+- Canlı `akcan_rol()` hâlâ 003'teki e-posta/JSONB ve boş liste `yonetici` fallback davranışında.
+- Kullanıcı listesinde 2 yönetici girdisi, Auth'ta 2 farklı UID eşleşmesi bulundu. İki hesap da e-posta doğrulanmış, banlı değil ve silinmiş değil. İki ayrı gerçek oturum testi yapılmadı.
+- Canlı `kullanici-yonet` Edge Function ACTIVE v1; eski e-posta/geçici parola API sözleşmesini kullanıyor. Yeni UID sözleşmesiyle uyumlu değil.
+- Supabase development branch listesi boş; bu nedenle izole Supabase kabul testi çalıştırılmadı.
+- Supabase güvenlik kontrollerinde SECURITY DEFINER erişimi, leaked-password protection, public pg_net ve policy'siz RLS tabloları uyarıları görüldü.
+- Son görülebilen GitHub Actions başarılı koşusu 28 Kasım 2026 tarihli main commit'ine ait; güncel güvenlik dalı için test kanıtı sayılmaz.
+
+**Aşama kararı:** 1 ve 2 kısmi; 3 ve 5 bekliyor; 4 eski Edge/istemci sözleşmesi nedeniyle uyumsuz. Ayrıntı ve kanıt 027d-46 belgesinde.
+
+**Yapılmayanlar:** Canlı SQL/DDL/DML, migration, Auth/rol değişikliği, Edge deploy, secrets erişimi, main merge/release yok. Migration history değiştirilmedi.
+
+**Sonraki güvenli adım:** Eksik migration SQL/release kaynaklarını edinmek ve izole test ortamı maliyetini kullanıcıya onaylatmak. Bunlar tamamlanmadan UID geçişi veya 009–015 toplu uygulaması yapılmayacak.

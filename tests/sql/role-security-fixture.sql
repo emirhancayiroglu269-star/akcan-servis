@@ -1,0 +1,55 @@
+-- Disposable PostgreSQL 17 fixture for migration 009. Contains synthetic users only.
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
+
+create schema auth;
+create table auth.users (
+  id uuid primary key,
+  email text,
+  deleted_at timestamptz,
+  is_sso_user boolean default false
+);
+create or replace function auth.uid()
+returns uuid language sql stable
+as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create or replace function auth.jwt()
+returns jsonb language sql stable
+as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
+grant usage on schema auth to authenticated, service_role;
+grant execute on function auth.uid() to authenticated, service_role;
+grant execute on function auth.jwt() to authenticated, service_role;
+
+create table public.docs (
+  col text not null,
+  id text not null,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz default now(),
+  primary key (col,id)
+);
+alter table public.docs enable row level security;
+
+create table public.stok_cikis (
+  gun date,
+  stok_id text,
+  depo text,
+  cikis numeric
+);
+create table public.stok_son (
+  stok_id text,
+  depo text,
+  miktar numeric,
+  guncelleme timestamptz,
+  ilk timestamptz
+);
+create or replace function public.bh_cagir(text)
+returns void language sql as $$ select $$;
+
+insert into auth.users(id,email) values
+ ('11111111-1111-4111-8111-111111111111','admin1@example.test'),
+ ('22222222-2222-4222-8222-222222222222','admin2@example.test'),
+ ('33333333-3333-4333-8333-333333333333','staff@example.test');
+
+insert into public.docs(col,id,data) values
+ ('ayarlar','kullanicilar',
+  '{"liste":[{"eposta":"admin1@example.test","ad":"Test Admin 1","rol":"yonetici"},{"eposta":"admin2@example.test","ad":"Test Admin 2","rol":"yonetici"},{"eposta":"staff@example.test","ad":"Test Staff","rol":"usta"}]}'::jsonb);

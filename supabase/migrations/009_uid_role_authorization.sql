@@ -109,10 +109,13 @@ stable
 security definer
 set search_path = pg_catalog, private, auth
 as $$
-  select coalesce(
-    (select r.role from private.akcan_user_roles r where r.user_id = auth.uid()),
-    'yok'
-  );
+  select case
+    when coalesce(auth.jwt()->'app_metadata'->>'akcan_password_setup_required', 'false') = 'true' then 'yok'
+    else coalesce(
+      (select r.role from private.akcan_user_roles r where r.user_id = auth.uid()),
+      'yok'
+    )
+  end;
 $$;
 revoke all on function private.akcan_rol() from public, anon;
 grant execute on function private.akcan_rol() to authenticated, service_role;

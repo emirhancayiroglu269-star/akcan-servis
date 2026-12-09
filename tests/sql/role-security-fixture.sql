@@ -7,6 +7,7 @@ create schema auth;
 create table auth.users (
   id uuid primary key,
   email text,
+  email_confirmed_at timestamptz,
   deleted_at timestamptz,
   is_sso_user boolean default false
 );
@@ -45,11 +46,11 @@ create table public.stok_son (
 create or replace function public.bh_cagir(text)
 returns void language plpgsql as $$ begin return; end; $$;
 
-insert into auth.users(id,email) values
- ('11111111-1111-4111-8111-111111111111','admin1@example.test'),
- ('22222222-2222-4222-8222-222222222222','admin2@example.test'),
- ('33333333-3333-4333-8333-333333333333','cashier@example.test'),
- ('44444444-4444-4444-8444-444444444444','technician@example.test');
+insert into auth.users(id,email,email_confirmed_at) values
+ ('11111111-1111-4111-8111-111111111111','admin1@example.test',now()),
+ ('22222222-2222-4222-8222-222222222222','admin2@example.test',now()),
+ ('33333333-3333-4333-8333-333333333333','cashier@example.test',now()),
+ ('44444444-4444-4444-8444-444444444444','technician@example.test',now());
 
 insert into public.docs(col,id,data) values
  ('ayarlar','kullanicilar',

@@ -331,7 +331,9 @@ where d.col in ('isemirleri','satislar')
   and coalesce(k->>'stokId','') <> '' and k ? 'alis' and k->'alis' <> 'null'::jsonb
 group by d.col,d.id
 on conflict (col,id) do update
-set data = excluded.data || coalesce(public.docs.data, '{}'::jsonb);
+set data = (coalesce(public.docs.data, '{}'::jsonb) - 'alis')
+  || jsonb_build_object('alis', coalesce(excluded.data->'alis','{}'::jsonb)
+    || coalesce(public.docs.data->'alis','{}'::jsonb));
 
 update public.docs set data = data - 'alis', updated_at = now()
 where col = 'stok' and data ? 'alis';

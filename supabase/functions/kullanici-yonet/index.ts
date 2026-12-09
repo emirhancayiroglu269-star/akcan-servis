@@ -38,11 +38,32 @@ Deno.serve(async (req) => {
     const yapan = authData.user;
     if (authError || !yapan?.id || !yapan.email) return yanit({ hata: "Geçerli oturum doğrulanamadı." }, 401);
 
+    const b = await req.json();
+
+    // Davet bağlantısını doğrulayan kullanıcı, uygulama verilerine erişmeden önce
+    // kendi parolasını belirlemelidir. Bu işlem yalnızca doğrulanmış oturumla yapılır.
+    if (b.islem === "ilk_sifre") {
+      if (!yapan.email_confirmed_at) {
+        return yanit({ hata: "Önce davet e-postasındaki doğrulama bağlantısını tamamlayın." }, 403);
+      }
+      const sifre = String(b.sifre || "");
+      if (sifre.length < 12 || !/[a-z]/.test(sifre) || !/[A-Z]/.test(sifre) || !/[0-9]/.test(sifre)) {
+        return yanit({ hata: "Şifre en az 12 karakter olmalı; büyük harf, küçük harf ve rakam içermeli." }, 400);
+      }
+      if (yapan.app_metadata?.akcan_password_setup_required !== true) {
+        return yanit({ hata: "Bu hesap için zorunlu ilk şifre adımı bulunmuyor." }, 409);
+      }
+      const { error: passwordError } = await sb.auth.admin.updateUserById(yapan.id, {
+        password: sifre,
+        app_metadata: { ...(yapan.app_metadata || {}), akcan_password_setup_required: false },
+      });
+      if (passwordError) return yanit({ hata: "İlk şifre güvenli biçimde kaydedilemedi." }, 400);
+      return yanit({ ok: true });
+    }
+
     const { data: rol, error: rolError } = await kendi.rpc("akcan_rol");
     if (rolError) return yanit({ hata: "Yetki doğrulanamadı." }, 403);
     if (rol !== "yonetici") return yanit({ hata: "Bu işlemi yalnızca yönetici yapabilir." }, 403);
-
-    const b = await req.json();
     const eposta = String(b.eposta || "").trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(eposta)) {
       return yanit({ hata: "Geçerli bir e-posta girin." }, 400);
@@ -78,8 +99,22 @@ Deno.serve(async (req) => {
       if (!target?.id || String(target.email || "").toLowerCase() !== eposta) {
         return yanit({ hata: "Hedef Auth hesabı tekil olarak doğrulanamadı." }, 409);
       }
-      // Yeni kullanıcıya Supabase davet e-postası gönderilir; e-posta sahipliği
-      // doğrulanmadan oturum açamaz. Mevcut hesapta doğrulama ayrıca aranır.
+      // Yeni davet hesabı, parola kurulumu tamamlanana kadar JWT rol kontrolünde kapalı kalır.
+      if (yeniOlusturuldu) {
+        const { error: setupFlagError } = await sb.auth.admin.updateUserById(target.id, {
+          app_metadata: { ...(target.app_metadata || {}), akcan_password_setup_required: true },
+        });
+        if (setupFlagError) {
+          const { error: cleanupError } = await sb.auth.admin.deleteUser(target.id);
+          if (cleanupError) {
+            console.error("İlk parola bayrağı yazılamadı ve davet hesabı temizlenemedi:", target.id, cleanupError.message);
+            return yanit({ hata: "Davet güvenli biçimde tamamlanamadı; Auth kullanıcılarını kontrol edin." }, 500);
+          }
+          return yanit({ hata: "Davet hesabı güvenli ilk şifre adımına hazırlanamadı." }, 500);
+        }
+      }
+      // Mevcut Auth hesabında doğrulanmış e-posta aranır; yeni davet hesabı
+      // ilk şifresini belirleyene kadar rol kontrolünde kapalı tutulur.
       if (!yeniOlusturuldu && !target.email_confirmed_at) {
         return yanit({ hata: "Mevcut Auth hesabının e-posta adresi henüz doğrulanmamış. Rol atanmadı." }, 409);
       }

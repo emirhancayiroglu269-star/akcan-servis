@@ -66,6 +66,7 @@ begin
     from auth.users
     where lower(email) = lower(trim(v_item->>'eposta'))
       and deleted_at is null
+      and email_confirmed_at is not null
       and coalesce(is_sso_user,false) = false;
 
     if v_count <> 1 then

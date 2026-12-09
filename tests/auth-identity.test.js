@@ -16,3 +16,6 @@ assert(appScript.includes("u.id===k.uid&&eposta===k.eposta"), "UID ve e-posta bi
 assert(appScript.includes("tanımlı ROLE-001 veya ROLE-002"), "Eşleşmeme mesajı iki hesabı da kapsamalı");
 assert(!appScript.includes("access_token"), "Access token uygulama arayüzünde gösterilmemeli");
 console.log("✓ ROLE-001 oturum kimliği kontrolü statik güvenlik testleri geçti");
+
+const loginFlow = appScript.slice(appScript.indexOf("async function girisEkrani"), appScript.indexOf("async function verileriYukle"));
+assert(loginFlow.includes("authData.user.app_metadata?.akcan_password_setup_required===true"), "Normal girişte ilk şifre zorunluluğu atlanmamalı");

@@ -14,6 +14,7 @@ create table if not exists private.akcan_user_roles (
   updated_at timestamptz not null default now()
 );
 revoke all on table private.akcan_user_roles from public, anon, authenticated, service_role;
+alter table private.akcan_user_roles enable row level security;
 
 -- Mevcut kullanıcı listesini e-posta ile Auth hesabına bağla; belirsiz eşleşmede
 -- migration durur. Herhangi bir varsayılan yönetici oluşturulmaz.
@@ -39,6 +40,17 @@ begin
   end if;
   if jsonb_array_length(v_roster) = 0 then
     raise exception 'Rol güvenliği migration durduruldu: kullanıcı listesi boş.';
+  end if;
+
+  -- Aynı e-posta birden fazla satırda bulunursa tek UID için birden fazla rol
+  -- yazılmasını ve yönetici sayısının yanlış hesaplanmasını önle.
+  if exists (
+    select 1
+    from jsonb_array_elements(v_roster) as entry(value)
+    group by lower(trim(entry.value->>'eposta'))
+    having count(*) > 1
+  ) then
+    raise exception 'Rol güvenliği migration durduruldu: kullanıcı listesinde yinelenen e-posta var.';
   end if;
 
   for v_item in select value from jsonb_array_elements(v_roster)

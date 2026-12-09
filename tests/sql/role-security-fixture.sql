@@ -52,4 +52,7 @@ insert into auth.users(id,email) values
 
 insert into public.docs(col,id,data) values
  ('ayarlar','kullanicilar',
-  '{"liste":[{"eposta":"admin1@example.test","ad":"Test Admin 1","rol":"yonetici"},{"eposta":"admin2@example.test","ad":"Test Admin 2","rol":"yonetici"},{"eposta":"staff@example.test","ad":"Test Staff","rol":"usta"}]}'::jsonb);
+  '{"liste":[{"eposta":"admin1@example.test","ad":"Test Admin 1","rol":"yonetici"},{"eposta":"admin2@example.test","ad":"Test Admin 2","rol":"yonetici"},{"eposta":"staff@example.test","ad":"Test Staff","rol":"usta"}]}'::jsonb),
+ ('maliyet','test-maliyet','{"tutar":123}'::jsonb),
+ ('alislar','test-alis','{"tutar":456}'::jsonb),
+ ('genel','test-genel','{"acik":true}'::jsonb);

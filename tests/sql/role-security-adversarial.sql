@@ -92,7 +92,11 @@ declare n integer;
 begin
   if public.akcan_rol() <> 'kasiyer' then raise exception 'Kasiyer rolü çözümlenemedi'; end if;
   if (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')) <> 8 then
-    raise exception 'Kasiyer izinli operasyon kayıtlarını okuyamıyor';
+    raise exception 'Kasiyer izinli operasyon kayıtlarını okuyamıyor. rol=%, görünen=%, beklenen=8, eksik=%',
+      public.akcan_rol(),
+      (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')),
+      (select string_agg(c, ',') from unnest(array['musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis']) c
+       where not exists(select 1 from public.docs d where d.col=c));
   end if;
   if (select count(*) from public.docs where col in ('giderler','alislar','tedarikciler','bhhareket','maliyet')) <> 0 then
     raise exception 'Kasiyer yetkisiz finans kaydı okuyabiliyor';

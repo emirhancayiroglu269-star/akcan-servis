@@ -144,6 +144,10 @@ begin
     raise exception 'Bu işlem yalnızca güvenilir sunucu tarafından yapılabilir.' using errcode = '42501';
   end if;
 
+  -- Son yönetici kontrolü ve rol/list aynası güncellemeleri eşzamanlı işlemlerde
+  -- yarışmasın; tüm rol yazımları aynı transaction kilidinden geçer.
+  perform pg_advisory_xact_lock(hashtext('akcan_user_roles_admin_lock'));
+
   if p_user_id is null then raise exception 'Auth UID zorunludur.'; end if;
 
   select lower(email) into v_auth_email
@@ -187,8 +191,8 @@ begin
     select count(*) into v_match_count
     from jsonb_array_elements(coalesce((
       select data->'liste' from public.docs where col='ayarlar' and id='kullanicilar'
-    ), '[]'::jsonb)) x
-    where x->>'uid'=p_user_id::text;
+    ), '[]'::jsonb)) as x(value)
+    where x.value->>'uid'=p_user_id::text;
 
     select coalesce(jsonb_agg(
       case when value->>'uid'=p_user_id::text then

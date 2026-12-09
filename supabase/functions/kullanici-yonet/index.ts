@@ -61,28 +61,25 @@ Deno.serve(async (req) => {
       if (liste.some((k: any) => String(k.eposta || "").toLowerCase() === eposta)) {
         return yanit({ hata: "Bu e-posta zaten listede." }, 400);
       }
-      const sifre = String(b.sifre || "");
-      if (sifre.length < 12) return yanit({ hata: "Geçici şifre en az 12 karakter olmalı." }, 400);
-
       let target = null;
       let yeniOlusturuldu = false;
-      const { data: created, error: createError } = await sb.auth.admin.createUser({
-        email: eposta, password: sifre, email_confirm: true,
+      const { data: invited, error: inviteError } = await sb.auth.admin.inviteUserByEmail(eposta, {
+        data: { full_name: String(b.ad || "").trim() || eposta },
       });
-      if (!createError) {
-        target = created.user;
+      if (!inviteError) {
+        target = invited.user;
         yeniOlusturuldu = true;
-      } else if (/already|registered|exists/i.test(createError.message)) {
+      } else if (/already|registered|exists/i.test(inviteError.message)) {
         target = await authKullaniciBul(eposta);
       } else {
-        return yanit({ hata: "Auth hesabı oluşturulamadı." }, 400);
+        return yanit({ hata: "Davet e-postası gönderilemedi. Auth e-posta/SMTP ayarlarını kontrol edin." }, 400);
       }
 
       if (!target?.id || String(target.email || "").toLowerCase() !== eposta) {
         return yanit({ hata: "Hedef Auth hesabı tekil olarak doğrulanamadı." }, 409);
       }
-      // Var olan bir Auth hesabına rol bağlamadan önce e-posta sahipliği
-      // doğrulanmış olmalı. Yeni oluşturulan hesap email_confirm: true ile açılır.
+      // Yeni kullanıcıya Supabase davet e-postası gönderilir; e-posta sahipliği
+      // doğrulanmadan oturum açamaz. Mevcut hesapta doğrulama ayrıca aranır.
       if (!yeniOlusturuldu && !target.email_confirmed_at) {
         return yanit({ hata: "Mevcut Auth hesabının e-posta adresi henüz doğrulanmamış. Rol atanmadı." }, 409);
       }
@@ -92,7 +89,15 @@ Deno.serve(async (req) => {
         p_rol: b.rol, p_islem: "upsert",
       });
       if (roleError) {
-        if (yeniOlusturuldu) await sb.auth.admin.deleteUser(target.id);
+        if (yeniOlusturuldu) {
+          const { error: cleanupError } = await sb.auth.admin.deleteUser(target.id);
+          if (cleanupError) {
+            console.error("Davet hesabı otomatik temizlenemedi:", target.id, cleanupError.message);
+            return yanit({
+              hata: "Rol kaydı oluşturulamadı ve davet hesabı otomatik temizlenemedi. Auth kullanıcılarını kontrol edin.",
+            }, 500);
+          }
+        }
         return yanit({ hata: "Rol kaydı güvenli biçimde oluşturulamadı." }, 400);
       }
       return yanit({ ok: true, liste: yeniListe });

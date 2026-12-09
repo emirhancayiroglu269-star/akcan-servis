@@ -173,6 +173,28 @@ begin
 end $$;
 reset role;
 
+-- Yönetici maliyetleri ayrı koleksiyondan okuyabilir; operasyon satırlarına gömemez.
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+select set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',false);
+do $$
+declare d jsonb;
+begin
+  select data into d from public.docs where col='maliyet' and id='test-stok';
+  if d->>'alis' <> '125.50' then
+    raise exception 'Maliyet backfill stok alış fiyatını korumadı: %', d;
+  end if;
+  select data into d from public.docs where col='maliyet' and id='fis:isemirleri:test-is';
+  if d->'alis'->>'test-stok' <> '125.50' then
+    raise exception 'Maliyet backfill iş emri satır maliyetini korumadı: %', d;
+  end if;
+  update public.docs set data='{"alis":777,"ad":"Yönetici güncelledi"}'::jsonb
+    where col='stok' and id='test-stok';
+  select data into d from public.docs where col='stok' and id='test-stok';
+  if d ? 'alis' then raise exception 'Yönetici operasyon kaydına gömülü maliyet yazabildi'; end if;
+end $$;
+reset role;
+
 -- Yetki kaldırma Auth kullanıcısını silmemeli; son yönetici koruması iki yönden sınanır.
 set role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',false);

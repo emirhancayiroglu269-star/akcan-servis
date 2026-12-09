@@ -50,4 +50,4 @@ assert(html.includes("davet e-postası"), "Arayüz e-posta daveti ve kullanıcı
 
 console.log("✓ UID tabanlı rol ve yetkilendirme güvenlik kontrolleri geçti");
 
-assert(migration.includes("email_confirmed_at is not null"), "Migration rol atamadan önce Auth e-posta doğrulamasını zorunlu tutmalı");
+assert((migration.match(/email_confirmed_at is not null/g)||[]).length === 2, "Migration hem eşleşme sayımında hem UID seçiminde Auth e-posta doğrulamasını zorunlu tutmalı");

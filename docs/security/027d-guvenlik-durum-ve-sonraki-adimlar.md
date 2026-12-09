@@ -101,3 +101,23 @@ Bu çalışmada:
 **Açık engeller:** Migration drift ve checksum kanıtı tamamlanmadı. İki mevcut yöneticinin UID ve ayrı giriş testleri bu çalışmada yeniden doğrulanmadı. Davet sağlayıcısı/token ömrü, sahip-kurtarma politikası, CORS origin listesi ve bazı RPC rol kapsamları karara bağlanmadı.
 
 **Sonraki güvenli adım:** Yalnızca dokümantasyon dalında migration/trigger/RPC bağımlılıklarının statik envanterini ve eksik kanıt listesini tamamlamak. Kod uygulaması, izole Supabase bağlantısı, canlı değişiklik, deploy veya merge için ayrıca açık ve kapsamı belirli onay gerekir.
+
+
+## 9. 9 Aralık 2026 — 027d-41/45 dokümantasyon devamı
+
+**Önceki HEAD:** `23c5d81c56d18febc7d65780d4199c6b0335a905`
+
+Bu dalda beş yeni dokümantasyon çalışması oluşturuldu:
+- **027d-41:** 001–015 migration kaynak ağacı ve 003/006/009–015 rol, policy, trigger, RPC bağımlılık envanteri.
+- **027d-42:** 009–015 rollback dosyalarının kaynak/etki eşlemesi ve geri dönüşteki kırmızı çizgiler.
+- **027d-43:** İki mevcut yöneticinin UID, doğrulanmış e-posta, ayrı oturum ve erişim devamlılığı için bağımsız kanıt kontrol listesi.
+- **027d-44:** Eski/yeni istemci ve Edge Function kombinasyon matrisi; sessiz e-posta fallback'ini yasaklayan sürüm geçiş kapısı.
+- **027d-45:** Açık teknik engeller, kullanıcı onayı gerektiren işlemler ve dokümantasyon kapanış kararı.
+
+GitHub dal ağacı 128 yol olarak alındı ve recursive tree yanıtı truncated değildi. 001–015 migration ve 009–015 geri dönüş dosya yolları görüldü. 003, 006, 009–015 SQL kaynakları ve kullanıcı yönetimi Edge Function metni okundu. Bu gözlem yalnızca repository kaynakları içindir; canlı migration history, checksum, katalog, Auth veya iki yönetici oturumu doğrulanmadı.
+
+**Yeni doküman commit'leri:** 027d-41 `ec642c1c`; 027d-42 `f425e994`; 027d-43 `09867514`; 027d-44 `568acb80`; 027d-45 `02a40115`.
+
+**Sınırlar korundu:** Canlı/kopya Supabase'e bağlanılmadı; SQL/migration çalıştırılmadı veya uygulanmadı; Auth/rol/ayar değiştirilmedi; Edge deploy edilmedi; secrets okunmadı; uygulama kodu değiştirilmedi; main'e merge yapılmadı.
+
+**Açık engeller:** Canlı migration SQL/checksum uzlaştırması, gerçek DB katalog doğrulaması, rollback içeriklerinin tam analizi, iki yöneticinin ayrı UID/oturum kanıtları ve UID modeli uygulama testleri bekliyor. Yerel çalışma ağacının temizliği GitHub uzak deposundan doğrulanamaz.

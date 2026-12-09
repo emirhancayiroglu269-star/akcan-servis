@@ -2082,7 +2082,7 @@ const ACT={
       const obj=Object.assign({},s,{id,alis:num(s.alis),satis:num(s.satis),kdv:num(s.kdv),kritik:num(s.kritik),olusturma:s.olusturma||Date.now()});
       if(eski){ obj.miktar=eski.miktar||{}; obj.hareketler=eski.hareketler||[]; }
       else { const q={}; const har=[]; for(const [d,v] of Object.entries(s.miktar||{})){ q[d]=num(v); if(num(v)) har.push({t:Date.now(),depo:d,degisim:num(v),aciklama:"Açılış"}); } obj.miktar=q; obj.hareketler=har; }
-      await put("stok",id,obj); toast("Kaydedildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
+      if(YON()) await put("maliyet",id,{alis:num(s.alis)}); await put("stok",id,obj); toast("Kaydedildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   stokSil:async()=>{ if(!await onay(`${F.ad} stok kartı silinsin mi?`,"Sil")) return; try{ await del("stok",F.id); toast("Stok kartı silindi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   stokGiris:async d=>{ const s=S.stok[F.id]; const a=num($("#sg-adet").value)*(+d.y); if(!a){toast("Adet girin");return;} const dp=$("#sg-depo").value;
     try{ const q=Object.assign({},s.miktar||{}); q[dp]=r2(num(q[dp])+a); const har=[{t:Date.now(),depo:dp,degisim:a,aciklama:$("#sg-not").value||(a>0?"Stok girişi":"Stok çıkışı")}].concat(s.hareketler||[]).slice(0,80);

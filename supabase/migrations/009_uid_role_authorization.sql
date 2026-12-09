@@ -372,7 +372,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public, private
-as $
+as $$
 declare
   v_fis_id text;
   v_existing jsonb := '{}'::jsonb;
@@ -430,7 +430,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 revoke all on function private.akcan_docs_snapshot_cost() from public,anon,authenticated,service_role;
 drop trigger if exists akcan_docs_snapshot_cost on public.docs;
 create trigger akcan_docs_snapshot_cost

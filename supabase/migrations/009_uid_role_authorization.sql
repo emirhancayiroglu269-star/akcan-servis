@@ -315,8 +315,9 @@ as $$ select private.akcan_stok_izleme_baslangic(); $$;
 revoke all on function public.akcan_stok_izleme_baslangic() from public, anon;
 grant execute on function public.akcan_stok_izleme_baslangic() to authenticated, service_role;
 
--- Kullanıcı rol listesinin aynası istemci tarafından değiştirilemez; yalnızca
--- service_role RPC günceller. Diğer ayarlar yönetici RLS kurallarıyla korunur.
+-- Kullanıcı rol listesinin aynası istemci tarafından değiştirilemez.
+-- Ekran izinleri UI kolaylığıdır; asıl veri sınırı bu RLS politikalarıdır.
+-- Bilinmeyen koleksiyonlar varsayılan olarak yalnızca yöneticiye açıktır.
 drop policy if exists "yetkili okur" on public.docs;
 drop policy if exists "yetkili ekler" on public.docs;
 drop policy if exists "yetkili gunceller" on public.docs;
@@ -325,41 +326,66 @@ drop policy if exists "yonetici siler" on public.docs;
 create policy "yetkili okur" on public.docs
 for select to authenticated
 using (
-  (select public.akcan_rol()) <> 'yok'
-  and (col <> 'maliyet' or (select public.akcan_rol()) = 'yonetici')
-  and (col <> 'alislar' or (select public.akcan_rol()) = 'yonetici')
-  and (col <> 'ayarlar' or id <> 'kullanicilar' or (select public.akcan_rol()) = 'yonetici')
+  (select public.akcan_rol()) = 'yonetici'
+  or (
+    (select public.akcan_rol()) in ('usta','kasiyer')
+    and (
+      (col = 'ayarlar' and id <> 'kullanicilar')
+      or col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')
+      or (
+        (select public.akcan_rol()) = 'kasiyer'
+        and col in ('satislar','kasakapanis')
+      )
+    )
+  )
 );
 
 create policy "yetkili ekler" on public.docs
 for insert to authenticated
 with check (
-  (select public.akcan_rol()) <> 'yok'
-  and (col not in ('ayarlar','maliyet','alislar','tedarikciler') or (select public.akcan_rol()) = 'yonetici')
-  and not (col = 'ayarlar' and id = 'kullanicilar')
+  (select public.akcan_rol()) = 'yonetici'
+  or (
+    (select public.akcan_rol()) = 'usta'
+    and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')
+  )
+  or (
+    (select public.akcan_rol()) = 'kasiyer'
+    and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')
+  )
 );
 
 create policy "yetkili gunceller" on public.docs
 for update to authenticated
 using (
-  (select public.akcan_rol()) <> 'yok'
-  and (col not in ('ayarlar','maliyet','alislar','tedarikciler') or (select public.akcan_rol()) = 'yonetici')
-  and not (col = 'ayarlar' and id = 'kullanicilar')
+  (select public.akcan_rol()) = 'yonetici'
+  or (
+    (select public.akcan_rol()) = 'usta'
+    and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')
+  )
+  or (
+    (select public.akcan_rol()) = 'kasiyer'
+    and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')
+  )
 )
 with check (
-  (select public.akcan_rol()) <> 'yok'
-  and (col not in ('ayarlar','maliyet','alislar','tedarikciler') or (select public.akcan_rol()) = 'yonetici')
-  and not (col = 'ayarlar' and id = 'kullanicilar')
+  (select public.akcan_rol()) = 'yonetici'
+  or (
+    (select public.akcan_rol()) = 'usta'
+    and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')
+  )
+  or (
+    (select public.akcan_rol()) = 'kasiyer'
+    and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')
+  )
 );
 
+-- Kayıt silme şimdilik yöneticiye özel kalır.
 create policy "yonetici siler" on public.docs
 for delete to authenticated
-using (
-  (select public.akcan_rol()) = 'yonetici'
-  and not (col = 'ayarlar' and id = 'kullanicilar')
-);
+using ((select public.akcan_rol()) = 'yonetici');
 
--- anon hiçbir iş verisine erişemez. authenticated yalnızca RLS ile sınırlandırılmış DML yapar.
+-- anon hiçbir iş verisine erişemez. authenticated erişimi yukarıdaki rol
+-- bazlı RLS listeleriyle sınırlandırılır.
 revoke all on table public.docs from anon;
 revoke truncate, references, trigger, maintain on table public.docs from authenticated;
 grant select, insert, update, delete on table public.docs to authenticated;

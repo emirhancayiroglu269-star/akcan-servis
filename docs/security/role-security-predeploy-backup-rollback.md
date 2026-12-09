@@ -90,7 +90,7 @@ Aşağıdakilerden biri varsa canlıya geçiş yapılmaz:
 ## 7. Bu planın mevcut durumu
 
 - PR #3: taslak, açık, birleştirilmedi.
-- Son doğrulanmış CI: #27 başarılı.
+- PR dalındaki son değişiklikler için CI, PR #3 Actions kontrollerinde yeniden çalıştırılmalıdır; önceki başarılı CI #28 yalnızca önceki commit'i doğrular.
 - Canlı migration: uygulanmadı.
 - Canlı Auth/rol/RLS/GRANT değişikliği: yapılmadı.
 - Edge Function deploy: yapılmadı.

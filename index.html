@@ -397,7 +397,13 @@ function girisEkrani(hata){
   $("#nav").innerHTML=""; $("#foot").textContent="";
   $("#giris-form").addEventListener("submit",async ev=>{ ev.preventDefault(); const b=ev.target.querySelector("button"); b.disabled=true; b.textContent="Giriş yapılıyor…";
     const {error}=await sb.auth.signInWithPassword({email:$("#g-eposta").value.trim(),password:$("#g-sifre").value});
-    if(error) girisEkrani("E-posta ya da şifre hatalı."); else verileriYukle(); });
+    if(error) girisEkrani("E-posta ya da şifre hatalı.");
+    else {
+      const {data:authData,error:authError}=await sb.auth.getUser();
+      if(authError||!authData?.user) girisEkrani("Oturum doğrulanamadı. Lütfen tekrar giriş yapın.");
+      else if(authData.user.app_metadata?.akcan_password_setup_required===true) ilkSifreEkrani();
+      else verileriYukle();
+    } });
 }
 async function verileriYukle(){
   mod="yukleniyor"; render();

@@ -26,6 +26,9 @@ assert(edge.includes('kendi.auth.getUser()'), "Çağıran Auth sunucusundan doğ
 assert(edge.includes('kendi.rpc("akcan_rol")'), "Yönetici yetkisi sunucu tarafında doğrulanmalı");
 assert(edge.includes('sb.rpc("akcan_yonetici_rol_guncelle"'), "Rol yazımı güvenli RPC üzerinden yapılmalı");
 assert(edge.includes("hedef.uid === yapan.id"), "Kullanıcı kendi hesabını kaldıramamalı");
+assert(edge.includes('b.islem === "rol" && b.rol !== "yonetici"'), "Kullanıcı kendi yönetici yetkisini düşürememeli");
+assert(edge.includes('b.islem === "cikar"'), "Kendi hesabını kaldırma işlemi ayrıca engellenmeli");
+assert(migration.includes("if v_admin_count < 1 then raise exception 'En az bir yönetici kalmalı.'"), "Son yöneticiyi kaldırma işlemi engellenmeli");
 assert(!edge.includes("sb.auth.admin.deleteUser(hedef.id)"), "Yetki kaldırma Auth hesabını silmemeli");
 assert(edge.includes("UID tabanlı güvenli yapıya geçirilmemiş"), "Migration öncesi rol işlemleri fail-closed olmalı");
 assert(html.includes("Geçici şifre (en az 12 karakter)"), "Arayüz geçici parola politikasını göstermeli");

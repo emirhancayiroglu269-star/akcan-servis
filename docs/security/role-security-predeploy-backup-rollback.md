@@ -54,7 +54,7 @@ Herhangi bir sayı veya eşleşme beklenenden farklıysa migration durdurulur.
 
 ## 4. Uygulama sırası — yalnızca ayrıca onaylandıktan sonra
 
-1. Son PR commit SHA'sı ve başarılı CI run'ı sabitlenir.
+1. Son PR commit SHA'sı ve o SHA için başarılı CI run'ı sabitlenir.
 2. Yedeklerin varlığı ve iki kopyası doğrulanır.
 3. Migration dosyasının SHA-256 özeti yedek kayıtlarına eklenir.
 4. `009_uid_role_authorization.sql` tek transaction olarak uygulanır. Hata olursa transaction başarısız kabul edilir; sonraki adımlara geçilmez.
@@ -89,8 +89,10 @@ Aşağıdakilerden biri varsa canlıya geçiş yapılmaz:
 
 ## 7. Bu planın mevcut durumu
 
-- PR #3: taslak, açık, birleştirilmedi.
-- PR dalındaki son değişiklikler için CI, PR #3 Actions kontrollerinde yeniden çalıştırılmalıdır; önceki başarılı CI #28 yalnızca önceki commit'i doğrular.
+- PR #3: açık ve taslak; `main` dalına birleştirilmedi.
+- 9 Aralık 2026 tarihinde commit `4517bd759a8f778f6e93b817976048160b410f33` için GitHub Actions CI #69 başarıyla tamamlandı. JavaScript kontrolleri, npm testleri, PostgreSQL 17 migration/rol/RLS/saldırı senaryoları ve Deno tür kontrolü geçti.
+- CI, sentetik Auth fixture'larıyla PostgreSQL testidir; canlı Supabase Auth, PostgREST, SMTP/davet e-postası veya gerçek Edge Runtime uçtan uca testi değildir.
+- Bu belgedeki güncelleme yeni bir PR commit'i oluşturur; dolayısıyla canlıya geçiş öncesi yeni HEAD için CI'ın yeniden başarılı olması gerekir.
 - Canlı migration: uygulanmadı.
 - Canlı Auth/rol/RLS/GRANT değişikliği: yapılmadı.
 - Edge Function deploy: yapılmadı.

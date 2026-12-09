@@ -11,6 +11,7 @@ Bu değişiklik rol yetkisini e-posta metninden ayırır ve Supabase Auth kullan
 - RPC, rol tablosunu ve kullanıcı listesi aynasını tek transaction içinde günceller.
 - Kullanıcı çıkarıldığında Auth hesabı silinmez; uygulama rolü kaldırılır. Böylece geçmiş kayıtlar korunur ve sonraki rol kontrolleri `yok` döner.
 - Son yönetici kaldırılamaz veya yetkisi düşürülemez.
+- Rol yazma RPC işlemleri transaction kapsamındaki advisory lock ile sıralanır; eşzamanlı son-yönetici düşürme/kaldırma yarış koşulu engellenir.
 - Kullanıcı yönetimi Edge Function çağıranı `auth.getUser()` ile doğrular ve yöneticilik kontrolünü sunucu tarafında yapar.
 - Hassas public RPC'ler invoker wrapper olarak kalır; ayrıcalıklı worker'lar `private` şemasındadır.
 - `docs` tablosundan anon erişimi kaldırılır; authenticated rolünden TRUNCATE, REFERENCES ve TRIGGER ayrıcalıkları kaldırılır. DML, RLS politikalarıyla sınırlandırılır.

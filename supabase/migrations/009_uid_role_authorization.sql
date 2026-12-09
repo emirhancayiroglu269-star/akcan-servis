@@ -374,7 +374,10 @@ using (
   )
 )
 with check (
-  (select public.akcan_rol()) = 'yonetici'
+  (
+    (select public.akcan_rol()) = 'yonetici'
+    and not (col = 'ayarlar' and id = 'kullanicilar')
+  )
   or (
     (select public.akcan_rol()) = 'usta'
     and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')

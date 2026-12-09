@@ -108,7 +108,7 @@ jobs:
           select set_config('request.jwt.claims','{"role":"service_role"}',false);
           select public.akcan_yonetici_rol_guncelle(
             '33333333-3333-4333-8333-333333333333',
-            'staff@example.test','Test Staff','kasiyer','upsert'
+            'cashier@example.test','Test Cashier','kasiyer','upsert'
           );
           reset role;
           do $$ begin

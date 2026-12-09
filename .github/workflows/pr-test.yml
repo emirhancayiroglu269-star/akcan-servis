@@ -54,3 +54,9 @@ jobs:
             }'
       - name: Test paketini çalıştır
         run: npm test
+      - name: Deno kur
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Kullanıcı yönetimi Edge Function tür kontrolü
+        run: deno check supabase/functions/kullanici-yonet/index.ts

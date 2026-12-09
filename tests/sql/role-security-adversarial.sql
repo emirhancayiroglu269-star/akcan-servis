@@ -270,7 +270,7 @@ reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
 select set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',false);
-do $
+do $$
 declare d jsonb;
 begin
   select data into d from public.docs where col='maliyet' and id='fis:isemirleri:snapshot-workorder';
@@ -296,7 +296,7 @@ begin
      or (d->'alis'->'test-stok-no-cost') is distinct from 'null'::jsonb then
     raise exception 'İşlem anında olmayan maliyet sonradan geçmiş fişe yazıldı: %', d;
   end if;
-end $;
+end $$;
 reset role;
 
 -- Yetki kaldırma Auth kullanıcısını silmemeli; son yönetici koruması iki yönden sınanır.

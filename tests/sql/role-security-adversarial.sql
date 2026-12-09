@@ -107,6 +107,47 @@ begin
 end $$;
 reset role;
 
+-- Gömülü maliyet alanları operasyon JSON'undan çıkarılmış olmalı.
+set role authenticated;
+select set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated"}',false);
+do $$
+declare d jsonb;
+begin
+  select data into d from public.docs where col='stok' and id='test-stok';
+  if d ? 'alis' then raise exception 'Usta stok JSON içinden alış maliyetini okuyabiliyor'; end if;
+  select data into d from public.docs where col='isemirleri' and id='test-is';
+  if exists(select 1 from jsonb_array_elements(d->'kalemler') k where k ? 'alis') then
+    raise exception 'Usta iş emri satırında alış maliyetini okuyabiliyor';
+  end if;
+  update public.docs set data='{"alis":999,"ad":"Manipüle stok"}'::jsonb where col='stok' and id='test-stok';
+  select data into d from public.docs where col='stok' and id='test-stok';
+  if d ? 'alis' then raise exception 'Usta gömülü maliyet alanını tekrar yazabildi'; end if;
+end $$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}',false);
+do $$
+declare d jsonb;
+begin
+  select data into d from public.docs where col='satislar' and id='test-satis';
+  if exists(select 1 from jsonb_array_elements(d->'kalemler') k where k ? 'alis') then
+    raise exception 'Kasiyer satış satırında alış maliyetini okuyabiliyor';
+  end if;
+  insert into public.docs(col,id,data) values
+    ('satislar','kasiyer-maliyet-denemesi','{"kalemler":[{"stokId":"test-stok","alis":999,"fiyat":200}]}');
+  select data into d from public.docs where col='satislar' and id='kasiyer-maliyet-denemesi';
+  if exists(select 1 from jsonb_array_elements(d->'kalemler') k where k ? 'alis') then
+    raise exception 'Kasiyer yeni satışa alış maliyeti yazabildi';
+  end if;
+  if (select count(*) from public.docs where col='maliyet') <> 0 then
+    raise exception 'Kasiyer korumalı maliyet koleksiyonunu okuyabiliyor';
+  end if;
+end $$;
+reset role;
+
 -- Yönetici rol listesine erişebilir ancak istemci üzerinden rol aynasını değiştiremez.
 set role authenticated;
 select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);

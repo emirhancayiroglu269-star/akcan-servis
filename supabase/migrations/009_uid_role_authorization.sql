@@ -319,14 +319,14 @@ grant execute on function public.akcan_stok_izleme_baslangic() to authenticated,
 insert into public.docs(col,id,data)
 select 'maliyet', d.id, jsonb_build_object('alis', d.data->'alis')
 from public.docs d
-where d.col = 'stok' and d.data ? 'alis' and d.data->'alis' is not null
+where d.col = 'stok' and d.data ? 'alis' and d.data->'alis' is not null and d.data->'alis' <> 'null'::jsonb
 on conflict (col,id) do update
 set data = excluded.data || coalesce(public.docs.data, '{}'::jsonb);
 insert into public.docs(col,id,data)
 select 'maliyet', 'fis:' || d.col || ':' || d.id,
        jsonb_build_object('alis', jsonb_object_agg(k->>'stokId', k->'alis'))
 from public.docs d
-cross join lateral jsonb_array_elements(coalesce(d.data->'kalemler','[]'::jsonb)) as item(k)
+cross join lateral jsonb_array_elements(case when jsonb_typeof(d.data->'kalemler')='array' then d.data->'kalemler' else '[]'::jsonb end) as item(k)
 where d.col in ('isemirleri','satislar')
   and coalesce(k->>'stokId','') <> '' and k ? 'alis' and k->'alis' <> 'null'::jsonb
 group by d.col,d.id

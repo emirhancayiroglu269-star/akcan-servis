@@ -1462,8 +1462,10 @@ function maliyetUygula(col,d){
   if(col==="stok"){ const m=M2[d.id]; if(m&&m.alis!=null) d.alis=num(m.alis); return d; }
   const fis=M2["fis:"+col+":"+d.id];
   for(const k of d.kalemler||[]){ if(!k.stokId) continue;
-    if(fis&&fis.alis&&fis.alis[k.stokId]!=null) k.alis=num(fis.alis[k.stokId]);
-    else if(M2[k.stokId]&&M2[k.stokId].alis!=null) k.alis=num(M2[k.stokId].alis); }
+    if(fis&&fis.alis&&Object.prototype.hasOwnProperty.call(fis.alis,k.stokId)){
+      if(fis.alis[k.stokId]==null) delete k.alis;
+      else k.alis=num(fis.alis[k.stokId]);
+    } else if(M2[k.stokId]&&M2[k.stokId].alis!=null) k.alis=num(M2[k.stokId].alis); }
   return d;
 }
 function maliyetUygulaHepsi(){ if(!Object.keys(S.maliyet||{}).length) return; for(const c of ["stok","isemirleri","satislar"]) for(const d of Object.values(S[c])) maliyetUygula(c,d); }

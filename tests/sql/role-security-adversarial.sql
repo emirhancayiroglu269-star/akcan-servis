@@ -287,12 +287,14 @@ begin
   end if;
 
   -- İşlem anında maliyeti olmayan ürün için null snapshot tutulmalı.
-  update public.docs set data='{"alis":50.00}'::jsonb
-    where col='maliyet' and id='test-stok-no-cost';
+  insert into public.docs(col,id,data)
+    values ('maliyet','test-stok-no-cost','{"alis":50.00}'::jsonb)
+    on conflict (col,id) do update set data=excluded.data;
   update public.docs set data=data || '{"not":"missing cost immutability"}'::jsonb
     where col='satislar' and id='snapshot-sale-no-cost-at-time';
   select data into d from public.docs where col='maliyet' and id='fis:satislar:snapshot-sale-no-cost-at-time';
-  if not ((d->'alis') ? 'test-stok-no-cost')
+  if d is null
+     or not ((d->'alis') ? 'test-stok-no-cost')
      or (d->'alis'->'test-stok-no-cost') is distinct from 'null'::jsonb then
     raise exception 'İşlem anında olmayan maliyet sonradan geçmiş fişe yazıldı: %', d;
   end if;

@@ -27,7 +27,7 @@ select set_config('request.jwt.claims','{"sub":"33333333-3333-4333-8333-33333333
 do $$
 declare n integer;
 begin
-  if public.akcan_rol() <> 'usta' then raise exception 'Normal kullanıcı rolü yanlış çözümlendi'; end if;
+  if public.akcan_rol() <> 'kasiyer' then raise exception 'Normal kullanıcı (kasiyer) rolü yanlış çözümlendi'; end if;
   select count(*) into n from public.docs where col='maliyet';
   if n <> 0 then raise exception 'Normal kullanıcı maliyet kaydını okuyabiliyor'; end if;
   select count(*) into n from public.docs where col='alislar';

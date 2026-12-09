@@ -29,6 +29,14 @@ assert(edge.includes('sb.rpc("akcan_yonetici_rol_guncelle"'), "Rol yazımı güv
 assert(edge.includes("sb.auth.admin.inviteUserByEmail(eposta"), "Yeni kullanıcıya doğrulama daveti gönderilmeli");
 assert(!edge.includes("email_confirm: true"), "Yeni kullanıcı e-postası otomatik doğrulanmamalı");
 assert(edge.includes("!yeniOlusturuldu && !target.email_confirmed_at"), "Mevcut Auth hesabına rol atamadan önce e-posta sahipliği doğrulanmalı");
+assert(edge.includes("akcan_password_setup_required: true"), "Yeni davet hesabı ilk şifre kurulana kadar kilitlenmeli");
+assert(edge.includes('b.islem === "ilk_sifre"'), "İlk şifre işlemi yönetici rolü kontrolünden önce ayrıştırılmalı");
+assert(edge.includes("sb.auth.admin.updateUserById(yapan.id"), "İlk şifre sunucu tarafında kaydedilmeli");
+assert(edge.includes("akcan_password_setup_required: false"), "İlk şifre kaydında sunucu kilidi kaldırılmalı");
+assert(migration.includes("auth.jwt()->'app_metadata'->>'akcan_password_setup_required'"), "İlk şifre tamamlanmadan SQL rol kontrolü erişimi kapatmalı");
+assert(html.includes("function ilkSifreEkrani()"), "Davet edilen kullanıcı için zorunlu ilk şifre ekranı bulunmalı");
+assert(html.includes('sb.functions.invoke("kullanici-yonet",{body:{islem:"ilk_sifre",sifre}})'), "İlk şifre ekranı güvenli sunucu işlemini çağırmalı");
+assert(html.includes("akcan_password_setup_required===true"), "Uygulama ilk şifre bayrağını oturum açılışında kontrol etmeli");
 assert(edge.includes("const { error: cleanupError } = await sb.auth.admin.deleteUser(target.id)"), "Rol yazımı başarısızsa davet hesabı temizliği sonucu denetlenmeli");
 assert(edge.includes("otomatik temizlenemedi"), "Temizlik başarısızlığı operatöre bildirilmeli");
 assert(edge.includes("hedef.uid === yapan.id"), "Kullanıcı kendi hesabını kaldıramamalı");

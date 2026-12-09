@@ -296,6 +296,50 @@ as $$ select private.akcan_stok_izleme_baslangic(); $$;
 revoke all on function public.akcan_stok_izleme_baslangic() from public, anon;
 grant execute on function public.akcan_stok_izleme_baslangic() to authenticated, service_role;
 
+-- Kullanıcı rol listesinin aynası istemci tarafından değiştirilemez; yalnızca
+-- service_role RPC günceller. Diğer ayarlar yönetici RLS kurallarıyla korunur.
+drop policy if exists "yetkili okur" on public.docs;
+drop policy if exists "yetkili ekler" on public.docs;
+drop policy if exists "yetkili gunceller" on public.docs;
+drop policy if exists "yonetici siler" on public.docs;
+
+create policy "yetkili okur" on public.docs
+for select to authenticated
+using (
+  (select public.akcan_rol()) <> 'yok'
+  and (col <> 'maliyet' or (select public.akcan_rol()) = 'yonetici')
+  and (col <> 'alislar' or (select public.akcan_rol()) = 'yonetici')
+  and (col <> 'ayarlar' or id <> 'kullanicilar' or (select public.akcan_rol()) = 'yonetici')
+);
+
+create policy "yetkili ekler" on public.docs
+for insert to authenticated
+with check (
+  (select public.akcan_rol()) <> 'yok'
+  and (col not in ('ayarlar','maliyet','alislar','tedarikciler') or (select public.akcan_rol()) = 'yonetici')
+  and not (col = 'ayarlar' and id = 'kullanicilar')
+);
+
+create policy "yetkili gunceller" on public.docs
+for update to authenticated
+using (
+  (select public.akcan_rol()) <> 'yok'
+  and (col not in ('ayarlar','maliyet','alislar','tedarikciler') or (select public.akcan_rol()) = 'yonetici')
+  and not (col = 'ayarlar' and id = 'kullanicilar')
+)
+with check (
+  (select public.akcan_rol()) <> 'yok'
+  and (col not in ('ayarlar','maliyet','alislar','tedarikciler') or (select public.akcan_rol()) = 'yonetici')
+  and not (col = 'ayarlar' and id = 'kullanicilar')
+);
+
+create policy "yonetici siler" on public.docs
+for delete to authenticated
+using (
+  (select public.akcan_rol()) = 'yonetici'
+  and not (col = 'ayarlar' and id = 'kullanicilar')
+);
+
 -- anon hiçbir iş verisine erişemez. authenticated yalnızca RLS ile sınırlandırılmış DML yapar.
 revoke all on table public.docs from anon;
 revoke truncate, references, trigger on table public.docs from authenticated;

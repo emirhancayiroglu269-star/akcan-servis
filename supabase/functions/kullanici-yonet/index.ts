@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
 
     const b = await req.json();
     const eposta = String(b.eposta || "").trim().toLowerCase();
-    if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(eposta)) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(eposta)) {
       return yanit({ hata: "Geçerli bir e-posta girin." }, 400);
     }
 

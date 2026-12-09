@@ -1,0 +1,53 @@
+name: PR Testleri
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "teklif.html"
+      - "randevu.html"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/pr-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Sözdizimi ve otomatik testler
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Bağımlılıkları yükle
+        run: npm ci --no-audit --no-fund
+      - name: Sayfa betiklerinin sözdizimini denetle
+        run: |
+          node -e '
+            const fs=require("fs");
+            const cp=require("child_process");
+            for (const f of ["index.html","teklif.html","randevu.html"]) {
+              const html=fs.readFileSync(f,"utf8");
+              let count=0;
+              for (const match of html.matchAll(/<script(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)<\\/script>/g)) {
+                const file=`/tmp/${f}.${count++}.js`;
+                fs.writeFileSync(file,match[1]);
+                cp.execFileSync("node",["--check",file],{stdio:"inherit"});
+              }
+              console.log(`${f}: ${count} betik kontrol edildi`);
+            }'
+      - name: Test paketini çalıştır
+        run: npm test

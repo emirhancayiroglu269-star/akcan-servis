@@ -8,6 +8,8 @@ on:
       - "teklif.html"
       - "randevu.html"
       - "tests/**"
+      - "supabase/**"
+      - "docs/security/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/pr-test.yml"

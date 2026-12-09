@@ -69,6 +69,12 @@ begin
     raise exception 'Usta genel ayarları okuyamıyor';
   end if;
   insert into public.docs(col,id,data) values ('isemirleri','usta-yeni-is','{}'::jsonb);
+  insert into public.docs(col,id,data) values
+    ('isemirleri','snapshot-workorder',
+     '{"kalemler":[{"stokId":"test-stok","alis":999},{"stokId":"test-stok","alis":888},{"stokId":"test-stok-2","alis":777}]}'::jsonb);
+  if (select data ? 'alis' from public.docs where col='isemirleri' and id='snapshot-workorder') then
+    raise exception 'İş emri snapshot testi gömülü maliyeti temizleyemedi';
+  end if;
   begin
     insert into public.docs(col,id,data) values ('satislar','usta-yasak-satis','{}'::jsonb);
     raise exception 'Usta satış kaydı ekleyebildi';
@@ -122,6 +128,9 @@ begin
     raise exception 'Kasiyer yetkisiz finans kaydı okuyabiliyor';
   end if;
   insert into public.docs(col,id,data) values ('satislar','kasiyer-yeni-satis','{}'::jsonb);
+  insert into public.docs(col,id,data) values
+    ('satislar','snapshot-sale',
+     '{"kalemler":[{"stokId":"test-stok","alis":999},{"stokId":"test-stok","alis":888},{"stokId":"test-stok-2","alis":777}]}'::jsonb);
   insert into public.docs(col,id,data) values ('kasakapanis','kasiyer-yeni-kasa','{}'::jsonb);
   begin
     insert into public.docs(col,id,data) values ('giderler','kasiyer-yasak-gider','{}'::jsonb);
@@ -212,11 +221,65 @@ begin
   if d->'alis'->>'test-stok' <> '125.50' then
     raise exception 'Maliyet backfill iş emri satır maliyetini korumadı: %', d;
   end if;
+  select data into d from public.docs where col='maliyet' and id='fis:isemirleri:snapshot-workorder';
+  if d->'alis'->>'test-stok' <> '125.50'
+     or d->'alis'->>'test-stok-2' <> '225.50'
+     or (select count(*) from jsonb_object_keys(d->'alis')) <> 2 then
+    raise exception 'İş emri maliyet snapshot değeri yanlış veya aynı stok satırı mükerrer yazıldı: %', d;
+  end if;
+  select data into d from public.docs where col='maliyet' and id='fis:satislar:snapshot-sale';
+  if d->'alis'->>'test-stok' <> '125.50'
+     or d->'alis'->>'test-stok-2' <> '225.50'
+     or (select count(*) from jsonb_object_keys(d->'alis')) <> 2 then
+    raise exception 'Satış maliyet snapshot değeri yanlış veya aynı stok satırı mükerrer yazıldı: %', d;
+  end if;
   update public.docs set data='{"alis":777,"ad":"Yönetici güncelledi"}'::jsonb
     where col='stok' and id='test-stok';
   select data into d from public.docs where col='stok' and id='test-stok';
   if d ? 'alis' then raise exception 'Yönetici operasyon kaydına gömülü maliyet yazabildi'; end if;
 end $$;
+reset role;
+
+-- Maliyet kartı sonradan değişse bile eski kayıtların snapshot değerleri değişmemeli.
+update public.docs set data='{"alis":175.00}'::jsonb where col='maliyet' and id='test-stok';
+update public.docs set data='{"alis":275.00}'::jsonb where col='maliyet' and id='test-stok-2';
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated"}',false);
+update public.docs set data=data || '{"not":"snapshot immutability test"}'::jsonb
+where col='isemirleri' and id='snapshot-workorder';
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}',false);
+update public.docs set data=data || '{"not":"snapshot immutability test"}'::jsonb
+where col='satislar' and id='snapshot-sale';
+insert into public.docs(col,id,data) values
+  ('satislar','snapshot-sale-after-cost-change',
+   '{"kalemler":[{"stokId":"test-stok","alis":1},{"stokId":"test-stok-2","alis":2}]}'::jsonb);
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+select set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',false);
+do $
+declare d jsonb;
+begin
+  select data into d from public.docs where col='maliyet' and id='fis:isemirleri:snapshot-workorder';
+  if d->'alis'->>'test-stok' <> '125.50' or d->'alis'->>'test-stok-2' <> '225.50' then
+    raise exception 'İş emri geçmiş maliyetleri stok kartı değişince değişti: %', d;
+  end if;
+  select data into d from public.docs where col='maliyet' and id='fis:satislar:snapshot-sale';
+  if d->'alis'->>'test-stok' <> '125.50' or d->'alis'->>'test-stok-2' <> '225.50' then
+    raise exception 'Satış geçmiş maliyetleri stok kartı değişince değişti: %', d;
+  end if;
+  select data into d from public.docs where col='maliyet' and id='fis:satislar:snapshot-sale-after-cost-change';
+  if d->'alis'->>'test-stok' <> '175.00' or d->'alis'->>'test-stok-2' <> '275.00' then
+    raise exception 'Yeni satış güncel maliyetleri snapshot olarak almadı: %', d;
+  end if;
+end $;
 reset role;
 
 -- Yetki kaldırma Auth kullanıcısını silmemeli; son yönetici koruması iki yönden sınanır.

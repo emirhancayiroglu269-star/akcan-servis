@@ -91,12 +91,32 @@ do $$
 declare n integer;
 begin
   if public.akcan_rol() <> 'kasiyer' then raise exception 'Kasiyer rolü çözümlenemedi'; end if;
-  if (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')) <> 8 then
-    raise exception 'Kasiyer izinli operasyon kayıtlarını okuyamıyor. rol=%, görünen=%, beklenen=8, eksik=%',
+  -- Usta senaryosu daha önce kendi test kaydını oluşturur; yalnızca sekiz fixture
+  -- kaydını sayarak testler arası veri sızıntısından etkilenme.
+  if (select count(*) from public.docs where
+      (col,id) in (
+        ('musteriler','test-musteri'),
+        ('araclar','test-arac'),
+        ('isemirleri','test-is'),
+        ('stok','test-stok'),
+        ('randevular','test-randevu'),
+        ('paketler','test-paket'),
+        ('satislar','test-satis'),
+        ('kasakapanis','test-kasa')
+      )) <> 8 then
+    raise exception 'Kasiyer sekiz fixture operasyon kaydının tamamını okuyamıyor. rol=%, görünen=%',
       public.akcan_rol(),
-      (select count(*) from public.docs where col in ('musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis')),
-      (select string_agg(c, ',') from unnest(array['musteriler','araclar','isemirleri','stok','randevular','paketler','satislar','kasakapanis']) c
-       where not exists(select 1 from public.docs d where d.col=c));
+      (select count(*) from public.docs where
+        (col,id) in (
+          ('musteriler','test-musteri'),
+          ('araclar','test-arac'),
+          ('isemirleri','test-is'),
+          ('stok','test-stok'),
+          ('randevular','test-randevu'),
+          ('paketler','test-paket'),
+          ('satislar','test-satis'),
+          ('kasakapanis','test-kasa')
+        ));
   end if;
   if (select count(*) from public.docs where col in ('giderler','alislar','tedarikciler','bhhareket','maliyet')) <> 0 then
     raise exception 'Kasiyer yetkisiz finans kaydı okuyabiliyor';

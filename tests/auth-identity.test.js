@@ -17,5 +17,5 @@ assert(appScript.includes("tanımlı ROLE-001 veya ROLE-002"), "Eşleşmeme mesa
 assert(!appScript.includes("access_token"), "Access token uygulama arayüzünde gösterilmemeli");
 console.log("✓ ROLE-001 oturum kimliği kontrolü statik güvenlik testleri geçti");
 
-const loginFlow = appScript.slice(appScript.indexOf("async function girisEkrani"), appScript.indexOf("async function verileriYukle"));
+const loginFlow = appScript.slice(appScript.indexOf("function girisEkrani"), appScript.indexOf("async function verileriYukle"));
 assert(loginFlow.includes("authData.user.app_metadata?.akcan_password_setup_required===true"), "Normal girişte ilk şifre zorunluluğu atlanmamalı");

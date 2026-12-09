@@ -81,6 +81,11 @@ Deno.serve(async (req) => {
       if (!target?.id || String(target.email || "").toLowerCase() !== eposta) {
         return yanit({ hata: "Hedef Auth hesabı tekil olarak doğrulanamadı." }, 409);
       }
+      // Var olan bir Auth hesabına rol bağlamadan önce e-posta sahipliği
+      // doğrulanmış olmalı. Yeni oluşturulan hesap email_confirm: true ile açılır.
+      if (!yeniOlusturuldu && !target.email_confirmed_at) {
+        return yanit({ hata: "Mevcut Auth hesabının e-posta adresi henüz doğrulanmamış. Rol atanmadı." }, 409);
+      }
 
       const { data: yeniListe, error: roleError } = await sb.rpc("akcan_yonetici_rol_guncelle", {
         p_user_id: target.id, p_eposta: eposta, p_ad: String(b.ad || "").trim() || eposta,

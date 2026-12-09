@@ -6,7 +6,7 @@ Bu değişiklik rol yetkisini e-posta metninden ayırır ve Supabase Auth kullan
 ## Güvenlik davranışı
 - Kullanıcı listesi yoksa, boşsa, bozuksa veya UID eşlemesi belirsizse sistem yönetici üretmez; erişim reddedilir.
 - İlk migration mevcut kullanıcı listesindeki her e-postayı tek bir Auth UID ile eşleştirmelidir. Sıfır veya birden fazla eşleşme varsa migration transaction'ı hata vererek durur.
-- Rol tablosuna istemci rolleri doğrudan erişemez.
+- Rol tablosuna istemci rolleri doğrudan erişemez. Özel rol tablosunda ayrıca RLS etkindir ve doğrudan tablo ayrıcalıkları kapalıdır.
 - Rol ekleme/değiştirme/silme yalnızca JWT rolü `service_role` olan sunucu tarafı RPC üzerinden yapılır.
 - RPC, rol tablosunu ve kullanıcı listesi aynasını tek transaction içinde günceller.
 - Kullanıcı çıkarıldığında Auth hesabı silinmez; uygulama rolü kaldırılır. Böylece geçmiş kayıtlar korunur ve sonraki rol kontrolleri `yok` döner.

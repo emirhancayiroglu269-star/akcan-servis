@@ -343,7 +343,10 @@ using (
 create policy "yetkili ekler" on public.docs
 for insert to authenticated
 with check (
-  (select public.akcan_rol()) = 'yonetici'
+  (
+    (select public.akcan_rol()) = 'yonetici'
+    and not (col = 'ayarlar' and id = 'kullanicilar')
+  )
   or (
     (select public.akcan_rol()) = 'usta'
     and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')
@@ -357,7 +360,10 @@ with check (
 create policy "yetkili gunceller" on public.docs
 for update to authenticated
 using (
-  (select public.akcan_rol()) = 'yonetici'
+  (
+    (select public.akcan_rol()) = 'yonetici'
+    and not (col = 'ayarlar' and id = 'kullanicilar')
+  )
   or (
     (select public.akcan_rol()) = 'usta'
     and col in ('musteriler','araclar','isemirleri','stok','randevular','paketler')
@@ -382,7 +388,10 @@ with check (
 -- Kayıt silme şimdilik yöneticiye özel kalır.
 create policy "yonetici siler" on public.docs
 for delete to authenticated
-using ((select public.akcan_rol()) = 'yonetici');
+using (
+  (select public.akcan_rol()) = 'yonetici'
+  and not (col = 'ayarlar' and id = 'kullanicilar')
+);
 
 -- anon hiçbir iş verisine erişemez. authenticated erişimi yukarıdaki rol
 -- bazlı RLS listeleriyle sınırlandırılır.

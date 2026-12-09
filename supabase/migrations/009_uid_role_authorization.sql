@@ -409,6 +409,10 @@ begin
 
     if v_cost is not null and v_cost <> 'null'::jsonb then
       v_snapshot := jsonb_set(v_snapshot,array[v_stock_id],v_cost,true);
+    else
+      -- Maliyet yokluğunu da işlem anında sabitle; sonradan eklenen maliyet
+      -- geçmiş fişin kârını geriye dönük değiştirmemelidir.
+      v_snapshot := jsonb_set(v_snapshot,array[v_stock_id],'null'::jsonb,true);
     end if;
   end loop;
 

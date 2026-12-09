@@ -54,6 +54,53 @@ jobs:
             }'
       - name: Test paketini çalıştır
         run: npm test
+      - name: PostgreSQL 17 test veritabanını hazırla
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          until pg_isready -h 127.0.0.1 -p 5432 -U postgres; do sleep 1; done
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f tests/sql/role-security-fixture.sql
+      - name: UID rol migration dosyasını test veritabanında çalıştır
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f supabase/migrations/009_uid_role_authorization.sql
+      - name: Rol güvenliği entegrasyon kontrolleri
+        run: |
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres <<'SQL'
+          do $
+          begin
+            if private.akcan_rol() <> 'yok' then
+              raise exception 'Kimliksiz oturum fail-closed davranmadı';
+            end if;
+            if has_table_privilege('authenticated','private.akcan_user_roles','SELECT') then
+              raise exception 'authenticated rol tablosunu doğrudan okuyabiliyor';
+            end if;
+            if has_function_privilege('authenticated','public.akcan_yonetici_rol_guncelle(uuid,text,text,text,text)','EXECUTE') then
+              raise exception 'authenticated yönetici rol RPC çağırabiliyor';
+            end if;
+          end $;
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+          select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',false);
+          do $ begin
+            if public.akcan_rol() <> 'yonetici' then raise exception 'UID yönetici eşleşmesi başarısız'; end if;
+          end $;
+          reset role;
+          set role service_role;
+          select set_config('request.jwt.claims','{"role":"service_role"}',false);
+          select public.akcan_yonetici_rol_guncelle(
+            '33333333-3333-4333-8333-333333333333',
+            'staff@example.test','Test Staff','kasiyer','upsert'
+          );
+          reset role;
+          do $ begin
+            if (select role from private.akcan_user_roles where user_id='33333333-3333-4333-8333-333333333333') <> 'kasiyer' then
+              raise exception 'Service-role RPC rol güncellemesi başarısız';
+            end if;
+            if (select data->'liste' from public.docs where col='ayarlar' and id='kullanicilar')
+              @> '[{"uid":"33333333-3333-4333-8333-333333333333","rol":"kasiyer"}]'::jsonb is false then
+              raise exception 'Kullanıcı listesi aynası güncellenmedi';
+            end if;
+          end $;
+          SQL
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

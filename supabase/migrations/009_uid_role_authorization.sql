@@ -315,6 +315,50 @@ as $$ select private.akcan_stok_izleme_baslangic(); $$;
 revoke all on function public.akcan_stok_izleme_baslangic() from public, anon;
 grant execute on function public.akcan_stok_izleme_baslangic() to authenticated, service_role;
 
+-- Maliyet verisini operasyon kayıtlarından ayır.
+insert into public.docs(col,id,data)
+select 'maliyet', d.id, jsonb_build_object('alis', d.data->'alis')
+from public.docs d
+where d.col = 'stok' and d.data ? 'alis' and d.data->'alis' is not null
+on conflict (col,id) do update
+set data = excluded.data || coalesce(public.docs.data, '{}'::jsonb);
+insert into public.docs(col,id,data)
+select 'maliyet', 'fis:' || d.col || ':' || d.id,
+       jsonb_build_object('alis', jsonb_object_agg(k->>'stokId', k->'alis'))
+from public.docs d
+cross join lateral jsonb_array_elements(coalesce(d.data->'kalemler','[]'::jsonb)) as item(k)
+where d.col in ('isemirleri','satislar')
+  and coalesce(k->>'stokId','') <> '' and k ? 'alis' and k->'alis' <> 'null'::jsonb
+group by d.col,d.id
+on conflict (col,id) do update
+set data = excluded.data || coalesce(public.docs.data, '{}'::jsonb);
+
+update public.docs set data = data - 'alis', updated_at = now()
+where col = 'stok' and data ? 'alis';
+update public.docs d set data = jsonb_set(d.data,'{kalemler}',
+  coalesce((select jsonb_agg(k - 'alis' order by ord)
+    from jsonb_array_elements(coalesce(d.data->'kalemler','[]'::jsonb))
+    with ordinality as item(k,ord)), '[]'::jsonb), true), updated_at=now()
+where d.col in ('isemirleri','satislar') and jsonb_typeof(d.data->'kalemler')='array'
+and exists(select 1 from jsonb_array_elements(d.data->'kalemler') k where k ? 'alis');
+
+create or replace function public.akcan_docs_strip_embedded_cost()
+returns trigger language plpgsql set search_path=pg_catalog,public as $
+begin
+  if new.col='stok' then
+    new.data := new.data - 'alis';
+  elsif new.col in ('isemirleri','satislar') and jsonb_typeof(new.data->'kalemler')='array' then
+    new.data := jsonb_set(new.data,'{kalemler}',
+      coalesce((select jsonb_agg(k - 'alis' order by ord)
+        from jsonb_array_elements(new.data->'kalemler') with ordinality as item(k,ord)), '[]'::jsonb),true);
+  end if;
+  return new;
+end; $;
+revoke all on function public.akcan_docs_strip_embedded_cost() from public,anon,authenticated;
+drop trigger if exists akcan_docs_strip_embedded_cost on public.docs;
+create trigger akcan_docs_strip_embedded_cost before insert or update of data,col on public.docs
+for each row execute function public.akcan_docs_strip_embedded_cost();
+
 -- Kullanıcı rol listesinin aynası istemci tarafından değiştirilemez.
 -- Ekran izinleri UI kolaylığıdır; asıl veri sınırı bu RLS politikalarıdır.
 -- Bilinmeyen koleksiyonlar varsayılan olarak yalnızca yöneticiye açıktır.

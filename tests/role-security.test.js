@@ -13,6 +13,8 @@ assert(migration.includes("'yok'"), "Kullanıcı kaydı bulunmazsa erişim kapal
 assert(!migration.includes("then 'yonetici'"), "Boş kullanıcı listesi yönetici yetkisi vermemeli");
 assert(migration.includes("lower(email) = lower(trim(v_item->>'eposta'))"), "Eski roller Auth hesabına kontrollü eşlenmeli");
 assert(migration.includes("if v_count <> 1 then"), "Belirsiz e-posta eşleşmesinde migration durmalı");
+assert(migration.includes("having count(*) > 1"), "Yinelenen kullanıcı e-postalarında migration durmalı");
+assert(migration.includes("alter table private.akcan_user_roles enable row level security"), "Özel rol tablosunda RLS açık olmalı");
 assert(migration.includes("auth.jwt()->>'role'") && migration.includes("'service_role'"), "Rol yazma RPC yalnızca service_role kabul etmeli");
 assert(migration.includes("x.value->>'uid'=p_user_id::text"), "Rol RPC JSONB liste öğesini doğru alias ile okumalı");
 assert(migration.includes("pg_advisory_xact_lock(hashtext('akcan_user_roles_admin_lock'))"), "Eşzamanlı rol değişiklikleri transaction kilidiyle sıralanmalı");

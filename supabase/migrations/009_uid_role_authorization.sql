@@ -358,7 +358,7 @@ using (
 
 -- anon hiçbir iş verisine erişemez. authenticated yalnızca RLS ile sınırlandırılmış DML yapar.
 revoke all on table public.docs from anon;
-revoke truncate, references, trigger on table public.docs from authenticated;
+revoke truncate, references, trigger, maintain on table public.docs from authenticated;
 grant select, insert, update, delete on table public.docs to authenticated;
 
 commit;

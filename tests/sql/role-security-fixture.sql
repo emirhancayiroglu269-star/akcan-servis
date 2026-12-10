@@ -72,3 +72,18 @@ insert into public.docs(col,id,data) values
  ('giderler','test-gider','{}'::jsonb),
  ('tedarikciler','test-tedarikci','{}'::jsonb),
  ('bhhareket','test-bh','{}'::jsonb);
+
+
+-- Legacy objects are intentionally present so migration 009 must replace them.
+create or replace function public.akcan_maliyet_yetkili()
+returns boolean language sql stable as $$ select true $$;
+create or replace function public.akcan_maliyet_ayir()
+returns trigger language plpgsql as $$
+begin
+  perform public.akcan_maliyet_yetkili();
+  return new;
+end;
+$$;
+create trigger akcan_maliyet_ayir
+before insert or update on public.docs
+for each row execute function public.akcan_maliyet_ayir();

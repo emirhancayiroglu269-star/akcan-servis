@@ -358,7 +358,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public, private, auth
-as $
+as $body$
 begin
   if new.col='stok' then
     -- The legacy UI still sends stock purchase cost in docs.data. Persist it
@@ -382,7 +382,7 @@ begin
   end if;
   return new;
 end;
-$;
+$body$;
 revoke all on function public.akcan_docs_strip_embedded_cost() from public,anon,authenticated,service_role;
 drop trigger if exists akcan_docs_strip_embedded_cost on public.docs;
 create trigger akcan_docs_strip_embedded_cost before insert or update on public.docs

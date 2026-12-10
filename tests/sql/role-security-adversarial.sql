@@ -1,8 +1,28 @@
 -- Adversarial authorization checks on disposable PostgreSQL 17 only.
 \set ON_ERROR_STOP on
 
-do $$
+do $
 begin
+  if exists (
+    select 1 from pg_trigger
+    where tgrelid='public.docs'::regclass
+      and tgname='akcan_maliyet_ayir'
+      and not tgisinternal
+  ) then
+    raise exception 'Eski akcan_maliyet_ayir tetikleyicisi migration sonrasında kaldı';
+  end if;
+  if to_regprocedure('public.akcan_maliyet_ayir()') is not null
+     or to_regprocedure('public.akcan_maliyet_yetkili()') is not null then
+    raise exception 'Eski maliyet yetki fonksiyonları migration sonrasında kaldı';
+  end if;
+  if not exists (
+    select 1 from pg_trigger
+    where tgrelid='public.docs'::regclass
+      and tgname='akcan_docs_strip_embedded_cost'
+      and not tgisinternal
+  ) then
+    raise exception 'Yeni maliyet temizleme tetikleyicisi kurulmadı';
+  end if;
   if has_table_privilege('anon','public.docs','SELECT') then
     raise exception 'anon public.docs okuyabiliyor';
   end if;
@@ -168,7 +188,11 @@ begin
   update public.docs set data='{"alis":999,"ad":"Manipüle stok"}'::jsonb where col='stok' and id='test-stok';
   select data into d from public.docs where col='stok' and id='test-stok';
   if d ? 'alis' then raise exception 'Usta gömülü maliyet alanını tekrar yazabildi'; end if;
-end $$;
+  select data into d from public.docs where col='maliyet' and id='test-stok';
+  if d->>'alis' <> '125.50' then
+    raise exception 'Usta stok alış maliyetini ayrı maliyet kaydında değiştirebildi: %', d;
+  end if;
+end $;
 reset role;
 
 set role authenticated;
@@ -249,7 +273,11 @@ begin
     where col='stok' and id='test-stok';
   select data into d from public.docs where col='stok' and id='test-stok';
   if d ? 'alis' then raise exception 'Yönetici operasyon kaydına gömülü maliyet yazabildi'; end if;
-end $$;
+  select data into d from public.docs where col='maliyet' and id='test-stok';
+  if d->>'alis' <> '777' then
+    raise exception 'Yönetici stok alış maliyeti ayrı koleksiyona kaydedilmedi: %', d;
+  end if;
+end $;
 reset role;
 
 -- Maliyet kartı sonradan değişse bile eski kayıtların snapshot değerleri değişmemeli.

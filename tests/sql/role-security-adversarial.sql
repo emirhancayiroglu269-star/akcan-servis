@@ -192,7 +192,7 @@ begin
   if d->>'alis' <> '125.50' then
     raise exception 'Usta stok alış maliyetini ayrı maliyet kaydında değiştirebildi: %', d;
   end if;
-end $;
+end $$;
 reset role;
 
 set role authenticated;
@@ -277,7 +277,7 @@ begin
   if d->>'alis' <> '777' then
     raise exception 'Yönetici stok alış maliyeti ayrı koleksiyona kaydedilmedi: %', d;
   end if;
-end $;
+end $$;
 reset role;
 
 -- Maliyet kartı sonradan değişse bile eski kayıtların snapshot değerleri değişmemeli.

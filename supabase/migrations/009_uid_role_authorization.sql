@@ -385,7 +385,7 @@ end;
 $;
 revoke all on function public.akcan_docs_strip_embedded_cost() from public,anon,authenticated,service_role;
 drop trigger if exists akcan_docs_strip_embedded_cost on public.docs;
-create trigger akcan_docs_strip_embedded_cost before insert or update of data,col on public.docs
+create trigger akcan_docs_strip_embedded_cost before insert or update on public.docs
 for each row execute function public.akcan_docs_strip_embedded_cost();
 
 -- Snapshot manager-controlled unit costs when a service order or sale is saved.
@@ -459,7 +459,7 @@ $$;
 revoke all on function private.akcan_docs_snapshot_cost() from public,anon,authenticated,service_role;
 drop trigger if exists akcan_docs_snapshot_cost on public.docs;
 create trigger akcan_docs_snapshot_cost
-after insert or update of data,col on public.docs
+after insert or update on public.docs
 for each row execute function private.akcan_docs_snapshot_cost();
 
 

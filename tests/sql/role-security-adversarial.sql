@@ -381,3 +381,59 @@ begin
 end $$;
 
 select '✓ Adversarial role security checks passed' as result;
+
+-- STOK_TUKETIM_ROLE_TEST_V1
+-- Only managers may read stock consumption reports.
+reset role;
+
+insert into public.stok_cikis(gun, stok_id, depo, cikis)
+values (current_date, 'test-stok', 'test-depo', 5);
+
+-- Manager access must succeed.
+set role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+select set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',false);
+
+do $$
+declare n integer;
+begin
+  select count(*) into n from public.akcan_stok_tuketim(30);
+  if n <> 1 then
+    raise exception 'Manager could not read stock consumption report: %', n;
+  end if;
+end $$;
+reset role;
+
+-- Technician access must be denied.
+set role authenticated;
+select set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated"}',false);
+
+do $$
+begin
+  begin
+    perform 1 from public.akcan_stok_tuketim(30);
+    raise exception 'Technician unexpectedly read stock consumption report';
+  exception
+    when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- Cashier access must be denied.
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}',false);
+
+do $$
+begin
+  begin
+    perform 1 from public.akcan_stok_tuketim(30);
+    raise exception 'Cashier unexpectedly read stock consumption report';
+  exception
+    when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+select 'Stock consumption role tests passed' as result;

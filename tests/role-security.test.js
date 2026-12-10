@@ -3,7 +3,7 @@ const path = require("path");
 const assert = require("assert");
 
 const root = path.join(__dirname, "..");
-const migration = fs.readFileSync(path.join(root, "supabase/migrations/009_uid_role_authorization.sql"), "utf8");
+const migration = fs.readFileSync(path.join(root, "supabase/migrations/009_uid_role_authorization.sql"), "utf8").replaceAll(String.fromCharCode(13) + String.fromCharCode(10), String.fromCharCode(10));
 const edge = fs.readFileSync(path.join(root, "supabase/functions/kullanici-yonet/index.ts"), "utf8");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 

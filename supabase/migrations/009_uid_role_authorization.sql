@@ -3,6 +3,13 @@
 
 begin;
 
+-- Replace the legacy email-based cost trigger before installing the UID-based
+-- cost pipeline below. RESTRICT intentionally fails if an unexpected object
+-- still depends on either legacy helper.
+drop trigger if exists akcan_maliyet_ayir on public.docs;
+drop function if exists public.akcan_maliyet_ayir() restrict;
+drop function if exists public.akcan_maliyet_yetkili() restrict;
+
 create schema if not exists private;
 revoke all on schema private from public, anon;
 grant usage on schema private to authenticated, service_role;
@@ -347,18 +354,36 @@ where d.col in ('isemirleri','satislar') and jsonb_typeof(d.data->'kalemler')='a
 and exists(select 1 from jsonb_array_elements(d.data->'kalemler') k where k ? 'alis');
 
 create or replace function public.akcan_docs_strip_embedded_cost()
-returns trigger language plpgsql set search_path=pg_catalog,public as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private, auth
+as $
 begin
   if new.col='stok' then
-    new.data := new.data - 'alis';
+    -- The legacy UI still sends stock purchase cost in docs.data. Persist it
+    -- separately only for a manager (or trusted service_role), then always
+    -- strip it from the operational stock document.
+    if new.data ? 'alis' then
+      if coalesce(auth.jwt()->>'role','') = 'service_role'
+         or private.akcan_rol() = 'yonetici' then
+        insert into public.docs(col,id,data)
+        values ('maliyet',new.id,jsonb_build_object('alis',new.data->'alis'))
+        on conflict (col,id) do update
+          set data = coalesce(public.docs.data,'{}'::jsonb) || excluded.data,
+              updated_at = now();
+      end if;
+      new.data := new.data - 'alis';
+    end if;
   elsif new.col in ('isemirleri','satislar') and jsonb_typeof(new.data->'kalemler')='array' then
     new.data := jsonb_set(new.data,'{kalemler}',
       coalesce((select jsonb_agg(k - 'alis' order by ord)
         from jsonb_array_elements(new.data->'kalemler') with ordinality as item(k,ord)), '[]'::jsonb),true);
   end if;
   return new;
-end; $$;
-revoke all on function public.akcan_docs_strip_embedded_cost() from public,anon,authenticated;
+end;
+$;
+revoke all on function public.akcan_docs_strip_embedded_cost() from public,anon,authenticated,service_role;
 drop trigger if exists akcan_docs_strip_embedded_cost on public.docs;
 create trigger akcan_docs_strip_embedded_cost before insert or update of data,col on public.docs
 for each row execute function public.akcan_docs_strip_embedded_cost();

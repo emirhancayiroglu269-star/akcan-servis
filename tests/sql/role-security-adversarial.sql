@@ -1,7 +1,7 @@
 -- Adversarial authorization checks on disposable PostgreSQL 17 only.
 \set ON_ERROR_STOP on
 
-do $
+do $$
 begin
   if exists (
     select 1 from pg_trigger

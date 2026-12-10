@@ -1,0 +1,133 @@
+name: PR Testleri
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "teklif.html"
+      - "randevu.html"
+      - "tests/**"
+      - "supabase/**"
+      - "docs/security/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/pr-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Sözdizimi ve otomatik testler
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Bağımlılıkları yükle
+        run: npm ci --no-audit --no-fund
+      - name: Sayfa betiklerinin sözdizimini denetle
+        run: |
+          node -e '
+            const fs=require("fs");
+            const cp=require("child_process");
+            for (const f of ["index.html","teklif.html","randevu.html"]) {
+              const html=fs.readFileSync(f,"utf8");
+              let count=0;
+              for (const match of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
+                const file="/tmp/"+f+"."+count+".js";
+                count++;
+                fs.writeFileSync(file,match[1]);
+                cp.execFileSync("node",["--check",file],{stdio:"inherit"});
+              }
+              console.log(f+": "+count+" betik kontrol edildi");
+            }'
+      - name: Test paketini çalıştır
+        run: npm test
+      - name: PostgreSQL 17 test veritabanını hazırla
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          until pg_isready -h 127.0.0.1 -p 5432 -U postgres; do sleep 1; done
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f tests/sql/role-security-fixture.sql
+      - name: UID rol migration dosyasını test veritabanında çalıştır
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f supabase/migrations/009_uid_role_authorization.sql
+      - name: Stok tuketim yonetici-only migration
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f supabase/migrations/010_stok_tuketim_yonetici_only.sql
+      - name: Rol güvenliği entegrasyon kontrolleri
+        run: |
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres <<'SQL'
+          do $$
+          begin
+            if private.akcan_rol() <> 'yok' then
+              raise exception 'Kimliksiz oturum fail-closed davranmadı';
+            end if;
+            if has_table_privilege('authenticated','private.akcan_user_roles','SELECT') then
+              raise exception 'authenticated rol tablosunu doğrudan okuyabiliyor';
+            end if;
+            if has_function_privilege('authenticated','public.akcan_yonetici_rol_guncelle(uuid,text,text,text,text)','EXECUTE') then
+              raise exception 'authenticated yönetici rol RPC çağırabiliyor';
+            end if;
+          end $$;
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+          select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',false);
+          do $$ begin
+            if public.akcan_rol() <> 'yonetici' then raise exception 'UID yönetici eşleşmesi başarısız'; end if;
+          end $$;
+          select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"akcan_password_setup_required":true}}',false);
+          do $$ begin
+            if public.akcan_rol() <> 'yok' then raise exception 'İlk şifre kurulmadan rol erişimi açık kaldı'; end if;
+          end $$;
+          select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"akcan_password_setup_required":false}}',false);
+          do $$ begin
+            if public.akcan_rol() <> 'yonetici' then raise exception 'İlk şifre tamamlandıktan sonra rol erişimi açılmadı'; end if;
+          end $$;
+          reset role;
+          set role service_role;
+          select set_config('request.jwt.claims','{"role":"service_role"}',false);
+          select public.akcan_yonetici_rol_guncelle(
+            '33333333-3333-4333-8333-333333333333',
+            'cashier@example.test','Test Cashier','kasiyer','upsert'
+          );
+          reset role;
+          do $$ begin
+            if (select role from private.akcan_user_roles where user_id='33333333-3333-4333-8333-333333333333') <> 'kasiyer' then
+              raise exception 'Service-role RPC rol güncellemesi başarısız';
+            end if;
+            if (select data->'liste' from public.docs where col='ayarlar' and id='kullanicilar')
+              @> '[{"uid":"33333333-3333-4333-8333-333333333333","rol":"kasiyer"}]'::jsonb is false then
+              raise exception 'Kullanıcı listesi aynası güncellenmedi';
+            end if;
+          end $$;
+          SQL
+      - name: Yetkilendirme saldırı senaryoları
+        run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f tests/sql/role-security-adversarial.sql
+      - name: Deno kur
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Kullanıcı yönetimi Edge Function tür kontrolü
+        run: deno check supabase/functions/kullanici-yonet/index.ts

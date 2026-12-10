@@ -397,7 +397,13 @@ function girisEkrani(hata){
   $("#nav").innerHTML=""; $("#foot").textContent="";
   $("#giris-form").addEventListener("submit",async ev=>{ ev.preventDefault(); const b=ev.target.querySelector("button"); b.disabled=true; b.textContent="Giriş yapılıyor…";
     const {error}=await sb.auth.signInWithPassword({email:$("#g-eposta").value.trim(),password:$("#g-sifre").value});
-    if(error) girisEkrani("E-posta ya da şifre hatalı."); else verileriYukle(); });
+    if(error) girisEkrani("E-posta ya da şifre hatalı.");
+    else {
+      const {data:authData,error:authError}=await sb.auth.getUser();
+      if(authError||!authData?.user) girisEkrani("Oturum doğrulanamadı. Lütfen tekrar giriş yapın.");
+      else if(authData.user.app_metadata?.akcan_password_setup_required===true) ilkSifreEkrani();
+      else verileriYukle();
+    } });
 }
 async function verileriYukle(){
   mod="yukleniyor"; render();
@@ -431,12 +437,47 @@ async function verileriYukle(){
     renderSoon();
   }).subscribe();
 }
+function ilkSifreEkrani(){
+  mod="ilk_sifre"; $("#modal").innerHTML=""; $("#gbar").style.display="none";
+  $("#nav").innerHTML=""; $("#foot").textContent="";
+  $("#main").innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
+    <h2>Hesabınızı tamamlayın</h2>
+    <p>Davetiniz doğrulandı. AKCAN ERP'ye devam etmeden önce kendi şifrenizi belirleyin.</p>
+    <form id="ilk-sifre-form" class="list" style="gap:10px">
+      <label class="f">Yeni şifre<input id="ilk-sifre-1" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="f">Yeni şifre (tekrar)<input id="ilk-sifre-2" type="password" autocomplete="new-password" minlength="12" required></label>
+      <small>En az 12 karakter; büyük harf, küçük harf ve rakam içermelidir.</small>
+      <button class="btn pri" type="submit">Şifremi belirle ve devam et</button>
+      <button class="btn" type="button" id="ilk-sifre-cikis">Çıkış yap</button>
+    </form></div>`;
+  $("#ilk-sifre-cikis").addEventListener("click",()=>sb.auth.signOut());
+  $("#ilk-sifre-form").addEventListener("submit",async ev=>{
+    ev.preventDefault();
+    const sifre=$("#ilk-sifre-1").value, tekrar=$("#ilk-sifre-2").value, btn=ev.target.querySelector('button[type="submit"]');
+    if(sifre!==tekrar){toast("Şifreler aynı değil.");return;}
+    if(sifre.length<12||!/[a-z]/.test(sifre)||!/[A-Z]/.test(sifre)||!/[0-9]/.test(sifre)){toast("Şifre en az 12 karakter olmalı; büyük harf, küçük harf ve rakam içermeli.");return;}
+    btn.disabled=true;btn.textContent="Şifre güvenli biçimde kaydediliyor…";
+    try{
+      const {data,error}=await sb.functions.invoke("kullanici-yonet",{body:{islem:"ilk_sifre",sifre}});
+      if(error||data?.hata) throw new Error((data&&data.hata)||(error&&error.message)||"Şifre kaydedilemedi.");
+      const {error:refreshError}=await sb.auth.refreshSession();
+      if(refreshError) throw refreshError;
+      await verileriYukle();
+    }catch(err){toast(hataMesaj(err));btn.disabled=false;btn.textContent="Şifremi belirle ve devam et";}
+  });
+}
 async function baslat(){
   const C=window.AKCAN_CONFIG||{};
   if(!window.supabase||!C.url||C.url.startsWith("__")){ mod="yerel"; yerelYukle(); $("#gbar").style.display=""; render(); return; }
   sb=window.supabase.createClient(C.url,C.key,{auth:{persistSession:true,autoRefreshToken:true}});
   const {data}=await sb.auth.getSession();
-  if(!data.session) girisEkrani(); else verileriYukle();
+  if(!data.session) girisEkrani();
+  else {
+    const {data:authData,error}=await sb.auth.getUser();
+    if(error||!authData?.user){girisEkrani("Oturum doğrulanamadı. Lütfen tekrar giriş yapın.");}
+    else if(authData.user.app_metadata?.akcan_password_setup_required===true) ilkSifreEkrani();
+    else verileriYukle();
+  }
   sb.auth.onAuthStateChange((ev)=>{ if(ev==="SIGNED_OUT") girisEkrani(); });
 }
 
@@ -919,11 +960,14 @@ function sifreHTML(){ return `<div class="hd"><h2>Şifre değiştir</h2><button 
   <p class="muted">${esc(KULLANICI.eposta)}</p>
   <div class="fg"><label class="f">Yeni şifre<input id="s-1" type="password" autocomplete="new-password"></label><label class="f">Yeni şifre (tekrar)<input id="s-2" type="password" autocomplete="new-password"></label></div>
   <div class="actions"><div class="l"></div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="sifreKaydet">Kaydet</button></div>`; }
-const ILK_YONETICI_KIMLIK={uid:"feabf446-3197-4f5e-a7c6-0638f1fc71a9",eposta:"akcangroupotomotiv@gmail.com"};
+const YONETICI_KIMLIKLERI={
+  "ROLE-001":{uid:"feabf446-3197-4f5e-a7c6-0638f1fc71a9",eposta:"akcangroupotomotiv@gmail.com"},
+  "ROLE-002":{uid:"cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0",eposta:"emirhancayiroglu269@gmail.com"}
+};
 function kullaniciHTML(){
   const L=((AY.kullanicilar||{}).liste||[]);
   return `<div class="card" style="margin-bottom:16px" id="kullanicilar"><h2>Kullanıcılar <span class="sub">her kişi kendi e-postası ve şifresiyle girer</span></h2>
-  ${L.length?`<div class="tw"><table><thead><tr><th>Ad</th><th>E-posta</th><th>Rol</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td>${esc(k.ad||"")}</td><td>${esc(k.eposta)}</td><td><select data-kulrol="${esc(k.eposta)}" style="width:auto"${k.eposta===String(KULLANICI.eposta).toLowerCase()?" disabled":""}>${["yonetici","usta","kasiyer"].map(r=>`<option value="${r}"${k.rol===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></td><td class="right">${k.eposta===String(KULLANICI.eposta).toLowerCase()?`<span class="muted">siz</span>`:`<button class="btn sm danger" data-act="kulCikar" data-v="${esc(k.eposta)}">Çıkar</button>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı eklenmedi; şu an giriş yapan herkes yönetici sayılıyor. İlk kullanıcıyı eklediğinizde siz (${esc(KULLANICI.eposta)}) otomatik olarak yönetici olarak listeye eklenirsiniz.</p>`}
+  ${L.length?`<div class="tw"><table><thead><tr><th>Ad</th><th>E-posta</th><th>Rol</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td>${esc(k.ad||"")}</td><td>${esc(k.eposta)}</td><td><select data-kulrol="${esc(k.eposta)}" style="width:auto"${k.eposta===String(KULLANICI.eposta).toLowerCase()?" disabled":""}>${["yonetici","usta","kasiyer"].map(r=>`<option value="${r}"${k.rol===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></td><td class="right">${k.eposta===String(KULLANICI.eposta).toLowerCase()?`<span class="muted">siz</span>`:`<button class="btn sm danger" data-act="kulCikar" data-v="${esc(k.eposta)}">Çıkar</button>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı kaydı yok. Kullanıcı listesi boşsa hiçbir oturuma yönetici yetkisi verilmez. İlk yönetici güvenli kurulum işlemiyle tanımlanmalıdır.</p>`}
   <div class="sec" id="oturum-kimlik-kontrol"><h3>Hesap sahipliği doğrulaması</h3>
     <p class="muted" style="font-size:13px">Açık oturum, Supabase Auth sunucusundan yeniden sorgulanır. Şifre veya oturum anahtarı gösterilmez; hiçbir rol değişikliği yapılmaz.</p>
     <button class="btn" data-act="oturumKimlikDogrula">Açık oturumu teknik olarak doğrula</button>
@@ -934,10 +978,9 @@ function kullaniciHTML(){
     <label class="f">Ad soyad<input id="k-ad" data-u="kAd" value="${esc(UI.kAd||"")}"></label>
     <label class="f">E-posta<input id="k-eposta" type="email" data-u="kEposta" value="${esc(UI.kEposta||"")}" autocomplete="off"></label>
     <label class="f">Rol<select id="k-rol" data-u="kRol">${["usta","kasiyer","yonetici"].map(r=>`<option value="${r}"${(UI.kRol||"usta")===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></label>
-    <label class="f">Geçici şifre (en az 8 karakter)<input id="k-sifre" data-u="kSifre" value="${esc(UI.kSifre||"")}" autocomplete="new-password"></label>
   </div>
   <div class="toolbar" style="margin-top:8px"><button class="btn pri" data-act="kulEkle">Kullanıcıyı ekle</button></div>
-  <p class="muted" style="font-size:13px;margin:6px 0 0"><b>Usta:</b> iş emirleri, araçlar, müşteriler, stok. <b>Kasiyer:</b> bunlara ek hızlı satış, tahsilat ve gün sonu kasa. İkisi de alış fiyatı, kâr, raporlar ve müşteri bakiyelerini görmez; silme ve iptal yapamaz. Geçici şifreyi kişiye siz iletin; girişten sonra "Şifre değiştir" ile kendi şifresini koyabilir.</p>
+  <p class="muted" style="font-size:13px;margin:6px 0 0"><b>Usta:</b> iş emirleri, araçlar, müşteriler, stok. <b>Kasiyer:</b> bunlara ek hızlı satış, tahsilat ve gün sonu kasa. İkisi de alış fiyatı, kâr, raporlar ve müşteri bakiyelerini görmez; silme ve iptal yapamaz. Kullanıcıya davet e-postası gönderilir; e-posta doğrulamasını tamamlayıp kendi şifresini belirleyerek giriş yapar.</p>
   </div>`;
 }
 async function kulIslem(govde){
@@ -1419,8 +1462,10 @@ function maliyetUygula(col,d){
   if(col==="stok"){ const m=M2[d.id]; if(m&&m.alis!=null) d.alis=num(m.alis); return d; }
   const fis=M2["fis:"+col+":"+d.id];
   for(const k of d.kalemler||[]){ if(!k.stokId) continue;
-    if(fis&&fis.alis&&fis.alis[k.stokId]!=null) k.alis=num(fis.alis[k.stokId]);
-    else if(M2[k.stokId]&&M2[k.stokId].alis!=null) k.alis=num(M2[k.stokId].alis); }
+    if(fis&&fis.alis&&Object.prototype.hasOwnProperty.call(fis.alis,k.stokId)){
+      if(fis.alis[k.stokId]==null) delete k.alis;
+      else k.alis=num(fis.alis[k.stokId]);
+    } else if(M2[k.stokId]&&M2[k.stokId].alis!=null) k.alis=num(M2[k.stokId].alis); }
   return d;
 }
 function maliyetUygulaHepsi(){ if(!Object.keys(S.maliyet||{}).length) return; for(const c of ["stok","isemirleri","satislar"]) for(const d of Object.values(S[c])) maliyetUygula(c,d); }
@@ -1950,21 +1995,22 @@ const ACT={
       if(error) throw error;
       const u=data&&data.user;
       if(!u||!u.id||!u.email) throw new Error("Doğrulanmış kullanıcı bilgisi alınamadı");
-      const eslesme=u.id===ILK_YONETICI_KIMLIK.uid&&String(u.email).toLowerCase()===ILK_YONETICI_KIMLIK.eposta;
-      if(alan) alan.innerHTML=eslesme
-        ?'<div class="banner" style="background:var(--ok-soft);color:var(--ok)">TEKNİK DOĞRULAMA BAŞARILI · Açık Supabase oturumu ROLE-001 Auth hesabıyla eşleşiyor. Rol kaydı değiştirilmedi.</div>'
-        :'<div class="banner bad">EŞLEŞME YOK · Açık oturum ROLE-001 hesabıyla eşleşmiyor. Hiçbir değişiklik yapılmadı.</div>';
-      if(eslesme) toast("ROLE-001 oturum kimliği teknik olarak doğrulandı");
-      else toast("Oturum ROLE-001 ile eşleşmedi");
+      const eposta=String(u.email).toLowerCase();
+      const eslesenRol=Object.entries(YONETICI_KIMLIKLERI).find(([rol,k])=>u.id===k.uid&&eposta===k.eposta)?.[0]||null;
+      if(alan) alan.innerHTML=eslesenRol
+        ?'<div class="banner" style="background:var(--ok-soft);color:var(--ok)">TEKNİK DOĞRULAMA BAŞARILI · Açık Supabase oturumu '+esc(eslesenRol)+' Auth hesabıyla eşleşiyor. Rol kaydı değiştirilmedi.</div>'
+        :'<div class="banner bad">EŞLEŞME YOK · Açık oturum tanımlı ROLE-001 veya ROLE-002 Auth hesabıyla eşleşmiyor. Hiçbir değişiklik yapılmadı.</div>';
+      if(eslesenRol) toast(eslesenRol+" oturum kimliği teknik olarak doğrulandı");
+      else toast("Oturum tanımlı yönetici hesaplarıyla eşleşmedi");
     }catch(err){
       if(alan) alan.innerHTML='<div class="banner bad">Doğrulama yapılamadı. Oturum yenilenip tekrar denenmeli. Hiçbir değişiklik yapılmadı.</div>';
       toast("Oturum doğrulanamadı: "+hataMesaj(err));
     }finally{if(el){el.disabled=false;el.textContent="Açık oturumu teknik olarak doğrula";}}
   },
   kulEkle:async(d,el)=>{ const e=String(UI.kEposta||"").trim();
-    if(!e){ toast("E-posta girin"); return; } if(String(UI.kSifre||"").length<8){ toast("Geçici şifre en az 8 karakter olmalı"); return; }
-    el.disabled=true; el.textContent="Ekleniyor…";
-    try{ await kulIslem({islem:"ekle",eposta:e,ad:UI.kAd||"",rol:UI.kRol||"usta",sifre:UI.kSifre}); toast(`${e} eklendi. Geçici şifreyi kişiye iletin.`); UI.kAd="";UI.kEposta="";UI.kSifre="";UI.kRol="usta"; }
+    if(!e){ toast("E-posta girin"); return; }
+    el.disabled=true; el.textContent="Davet gönderiliyor…";
+    try{ await kulIslem({islem:"ekle",eposta:e,ad:UI.kAd||"",rol:UI.kRol||"usta"}); toast(`${e} adresine doğrulama daveti gönderildi.`); UI.kAd="";UI.kEposta="";UI.kRol="usta"; }
     catch(err){ toast(err.message); } render(); },
   kulCikar:async d=>{ if(!await onay(`${d.v} programdan çıkarılsın mı? Girişi de kapatılır.`,"Çıkar")) return;
     try{ await kulIslem({islem:"cikar",eposta:d.v}); toast("Kullanıcı çıkarıldı"); }catch(err){ toast(err.message); } render(); },
@@ -2044,7 +2090,7 @@ const ACT={
       const obj=Object.assign({},s,{id,alis:num(s.alis),satis:num(s.satis),kdv:num(s.kdv),kritik:num(s.kritik),olusturma:s.olusturma||Date.now()});
       if(eski){ obj.miktar=eski.miktar||{}; obj.hareketler=eski.hareketler||[]; }
       else { const q={}; const har=[]; for(const [d,v] of Object.entries(s.miktar||{})){ q[d]=num(v); if(num(v)) har.push({t:Date.now(),depo:d,degisim:num(v),aciklama:"Açılış"}); } obj.miktar=q; obj.hareketler=har; }
-      await put("stok",id,obj); toast("Kaydedildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
+      if(YON()) await put("maliyet",id,{alis:num(s.alis)}); await put("stok",id,obj); toast("Kaydedildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   stokSil:async()=>{ if(!await onay(`${F.ad} stok kartı silinsin mi?`,"Sil")) return; try{ await del("stok",F.id); toast("Stok kartı silindi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   stokGiris:async d=>{ const s=S.stok[F.id]; const a=num($("#sg-adet").value)*(+d.y); if(!a){toast("Adet girin");return;} const dp=$("#sg-depo").value;
     try{ const q=Object.assign({},s.miktar||{}); q[dp]=r2(num(q[dp])+a); const har=[{t:Date.now(),depo:dp,degisim:a,aciklama:$("#sg-not").value||(a>0?"Stok girişi":"Stok çıkışı")}].concat(s.hareketler||[]).slice(0,80);

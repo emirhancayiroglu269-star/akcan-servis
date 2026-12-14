@@ -330,7 +330,11 @@ select 'maliyet', d.id, jsonb_build_object('alis', d.data->'alis')
 from public.docs d
 where d.col = 'stok' and d.data ? 'alis' and d.data->'alis' is not null and d.data->'alis' <> 'null'::jsonb
 on conflict (col,id) do update
-set data = excluded.data || coalesce(public.docs.data, '{}'::jsonb);
+-- Stok kartındaki alış fiyatı BizimHesap'tan (bh-pull) gelen GÜNCEL değerdir;
+-- canlıda 09.12.2026'dan beri maliyet koleksiyonu güncellenmediği için stok
+-- kartındaki değer kazanır. (Canlı ölçüm 15.12.2026: 176 kartın 6'sında maliyet
+-- kaydı eski, 16'sında hiç yok.) Maliyet kaydındaki diğer alanlar korunur.
+set data = coalesce(public.docs.data, '{}'::jsonb) || excluded.data, updated_at = now();
 insert into public.docs(col,id,data)
 select 'maliyet', 'fis:' || d.col || ':' || d.id,
        jsonb_build_object('alis', jsonb_object_agg(k->>'stokId', k->'alis'))

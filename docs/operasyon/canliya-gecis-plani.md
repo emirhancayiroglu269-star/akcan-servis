@@ -51,3 +51,23 @@ Arka plan işleri migration sırasında çakışmasın diye bh-push/pull/hareket
 * `pg_net` public şemada: Supabase'in desteklediği yol eklentiyi kaldırıp `extensions` şemasına yeniden kurmak; cron ve tetikleyiciler buna bağlı olduğu için staging'de denenmeden yapılmaz.
 * `bh-test` fonksiyonu canlıda aktif ve depoda yalnız 2 satır; kaldırılması ayrı onay.
 * Depo herkese açık: yedekler bu yüzden yalnız şifreli yüklenir.
+
+## 5. Doğrulama kayıtları
+
+### 15.12.2026 01:30–01:45 (salt okunur, canlıya yazılmadı)
+
+| Kontrol | Sonuç | Kanıt |
+|---|---|---|
+| Birim/arayüz/pglite testleri | 38/38 geçti | `npm test` |
+| Zincir provası (PostgreSQL 17.6, yerel) | BAŞARILI: baseline → 009…018, usta/kasiyer maliyet kapalı, tüketim RPC reddi, 018 geri dönüş + yeniden uygulama | `tests/canli-oncesi/zincir.sh` |
+| 016 güvenlik durdurması | Kullanıcı listesindeki e-posta doğrulanmış Auth hesabına eşleşmeyince 016 hiçbir şey değiştirmeden durdu (beklenen) | elle prova |
+| Canlı şema = baseline | Fonksiyon gövdeleri (md5), SECURITY DEFINER, EXECUTE yetkileri, tetikleyiciler, RLS politikaları, sütunlar ve tablo yetkileri **birebir aynı** | `supabase/kontrol/canli_baseline_parmakizi.sql` (canlı + yerel diff) |
+| Yedek al → şifrele → geri yükle → karşılaştır | BAŞARILI (8 manifest satırı birebir); `akcan_gizli` içeriği yedekte yok; bozulmuş dosya reddedildi | `scripts/yedek/al.sh` + `dogrula.sh`, yerel PostgreSQL 16 (bu ortamda pg_dump 17 kurulamadı; PG17 provası CI'da `yedek.yml` içinde) |
+| Canlı `bh-test` | Kod yalnız 410 "kapalı" döndürüyor; güvenlik riski değil, kaldırılması canlı değişikliği → onay paketinde | `get_edge_function` |
+| Canlı `kullanici-yonet` | v1, e-posta tabanlı eski sürüm (16. migration sonrası yeni sürümle değişecek) | `get_edge_function` |
+
+### Bekleyen onaylar / engeller
+1. `yedek.yml`'nin `main`'e alınması (dal: `yedek/harici-sifreli-yedek`; yalnız yedek dosyaları, uygulama/fonksiyon değişmez).
+2. Canlıda salt okunur yedek rolü (`supabase/yonetim/yedek_okuyucu_rolu.sql`, parolayı kullanıcı belirler).
+3. GitHub secret'ları `AKCAN_YEDEK_DB_URL`, `AKCAN_YEDEK_SIFRE` (kullanıcı girer).
+4. Ücretsiz staging Supabase projesi `akcan-servis-staging` (eu-central-1).

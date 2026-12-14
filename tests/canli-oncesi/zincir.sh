@@ -47,13 +47,18 @@ insert into public.docs(col,id,data) values
  ('satislar','SAT1','{"id":"SAT1","no":"STS-1","kalemler":[{"stokId":"S1","adet":1,"fiyat":10}],"bhAktarildi":true,"bhFaturali":true,"iptal":false}'),
  ('maliyet','fis:satislar:SAT1','{"alis":{"S1":1.5}}'),
  ('musteriler','M1','{"id":"M1","ad":"Sentetik Müşteri"}'),
- ('araclar','A1','{"id":"A1","plaka":"34TEST01"}');
+ ('araclar','A1','{"id":"A1","plaka":"34TEST01"}'),
+ ('ayarlar','bhhareket','{"id":"bhhareket","bakiye":{"M1":1250.5}}'),
+ ('ayarlar','bh','{"id":"bh","kasaListesi":[{"id":"K1","title":"Nakit"}]}'),
+ ('kasakapanis','KK1','{"id":"KK1","beklenen":5000,"sayilan":5000}'),
+ ('tedarikciler','T1','{"id":"T1","ad":"Tedarikçi"}'),
+ ('giderler','G1','{"id":"G1","tutar":100}');
 set session_replication_role = origin;
 SQL
 q -At -c "select 'stok_alisli='||count(*) from docs where col='stok' and data ? 'alis'"
 
-echo "== 4) Migration'lar 009 → 018"
-for f in $(ls "$KOK"/supabase/migrations/0{09,1[0-8]}_*.sql | sort); do
+echo "== 4) Migration'lar 009 → 019"
+for f in $(ls "$KOK"/supabase/migrations/0{09,1[0-9]}_*.sql | sort); do
   echo "   -> $(basename "$f")"; q -f "$f"
 done
 
@@ -118,6 +123,8 @@ do $$ declare n int; ok boolean := false; begin
   if (select data ? 'alis' from docs where col='stok' and id='S5') then raise exception 'HATA: usta stok kartına alış yazdı'; end if;
   ok := false; begin delete from docs where col='stok' and id='S5'; get diagnostics n = row_count; ok := (n = 0); end;
   if not ok then raise exception 'HATA: usta kayıt sildi'; end if;
+  select count(*) into n from docs where col='ayarlar' and id='bhhareket'; if n <> 0 then raise exception 'HATA: usta cari bakiyelerini görüyor'; end if;
+  select count(*) into n from docs where col in ('kasakapanis','tedarikciler','giderler','alislar'); if n <> 0 then raise exception 'HATA: usta kasa/tedarikçi/gider görüyor (%)', n; end if;
   raise notice 'OK usta: maliyet/alış/satış/kullanıcı listesi kapalı, tüketim RPC reddedildi, silme yok';
 end $$;
 reset role;
@@ -133,7 +140,15 @@ do $$ declare n int; begin
   if public.akcan_rol() <> 'kasiyer' then raise exception 'HATA: kasiyer rolü çözülmedi'; end if;
   select count(*) into n from docs where col='maliyet'; if n <> 0 then raise exception 'HATA: kasiyer maliyet okuyor'; end if;
   select count(*) into n from docs where data ? 'alis'; if n <> 0 then raise exception 'HATA: kasiyer alış alanı görüyor'; end if;
-  raise notice 'OK kasiyer: maliyet ve alış alanı kapalı';
+  select count(*) into n from docs where col='ayarlar' and id='bhhareket'; if n <> 0 then raise exception 'HATA: kasiyer cari bakiyelerini görüyor'; end if;
+  select count(*) into n from docs where col in ('kasakapanis','tedarikciler','giderler','alislar'); if n <> 0 then raise exception 'HATA: kasiyer kasa/tedarikçi/gider görüyor (%)', n; end if;
+  select count(*) into n from docs where col='ayarlar' and id='bh'; if n <> 1 then raise exception 'HATA: kasiyer kasa adlarını (satış için gerekli) göremiyor'; end if;
+  select count(*) into n from docs where col='satislar'; if n < 1 then raise exception 'HATA: kasiyer satışları göremiyor'; end if;
+  begin
+    insert into docs(col,id,data) values ('kasakapanis','KK2','{"id":"KK2"}');
+    raise exception 'HATA: kasiyer gün sonu kaydı ekledi';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK kasiyer: maliyet, alış, cari bakiye, kasa kapanışı, tedarikçi ve gider kapalı; satış ve kasa adları açık';
 end $$;
 reset role;
 
@@ -145,7 +160,8 @@ do $$ declare n int; begin
   if public.akcan_rol() <> 'yonetici' then raise exception 'HATA: yönetici rolü çözülmedi'; end if;
   select count(*) into n from docs where col='maliyet'; if n < 160 then raise exception 'HATA: yönetici maliyetleri göremiyor'; end if;
   perform * from public.akcan_stok_tuketim(30);
-  raise notice 'OK yönetici: maliyet okunuyor, tüketim raporu çalışıyor';
+  select count(*) into n from docs where col='kasakapanis' or (col='ayarlar' and id='bhhareket'); if n <> 2 then raise exception 'HATA: yönetici kasa kapanışı/cari bakiye göremiyor'; end if;
+  raise notice 'OK yönetici: maliyet, cari bakiye, kasa kapanışı okunuyor, tüketim raporu çalışıyor';
 end $$;
 reset role;
 
@@ -162,9 +178,16 @@ end $$;
 SQL
 
 echo "== 6) Tekrar çalıştırma ve 018 geri dönüş provası"
-for f in 009 010 011 012 013 014 015 017 018; do q -f "$(ls "$KOK"/supabase/migrations/${f}_*.sql)"; done
+for f in 009 010 011 012 013 014 015 017 018 019; do q -f "$(ls "$KOK"/supabase/migrations/${f}_*.sql)"; done
 q -f "$KOK/supabase/geri_donus/018_geri.sql"
 q -At -c "select 'geri_donus_sonrasi_eski_tetikleyici='||count(*) from pg_trigger where tgname='docs_stok_maliyet_koru'"
 q -f "$KOK/supabase/migrations/018_canli_uyum.sql"
 q -At -c "select 'yeniden_uygulama_sonrasi_eski_tetikleyici='||count(*) from pg_trigger where tgname='docs_stok_maliyet_koru'"
 echo "ZİNCİR PROVASI BAŞARILI"
+
+echo "== 7) 019 geri dönüş / yeniden uygulama provası"
+q -f "$KOK/supabase/geri_donus/019_geri.sql"
+q -At -c "select 'geri_donus_sonrasi_bhhareket_kurali='||(position('bhhareket' in qual)>0) from pg_policies where tablename='docs' and policyname='yetkili okur'"
+q -f "$KOK/supabase/migrations/019_rol_gizlilik_ek.sql"
+q -At -c "select 'yeniden_uygulama_sonrasi_bhhareket_kurali='||(position('bhhareket' in qual)>0) from pg_policies where tablename='docs' and policyname='yetkili okur'"
+echo "ZİNCİR PROVASI (019 DAHİL) BAŞARILI"

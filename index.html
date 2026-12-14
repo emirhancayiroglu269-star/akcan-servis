@@ -415,7 +415,7 @@ async function verileriYukle(){
     if(re) throw re;
     ROL=rl||"yok"; KULLANICI={eposta:(ud&&ud.user&&ud.user.email)||"",ad:"",rol:ROL};
     if(ROL==="yok"){ mod="giris"; $("#gbar").style.display="none"; $("#nav").innerHTML=""; $("#main").innerHTML=`<div class="card" style="max-width:420px;margin:40px auto"><h2>Yetki verilmemiş</h2><p>${esc(KULLANICI.eposta)} hesabına bu programda yetki tanımlanmamış. Yöneticinizden sizi Ayarlar → Kullanıcılar bölümünden eklemesini isteyin.</p><button class="btn" data-act="cikis">Çıkış yap</button></div>`; return; }
-    const o={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},bhhareket:{},maliyet:{},ayarlar:{}};
+    const o={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},bhhareket:{},maliyet:{},carigizli:{},ayarlar:{}};
     for(let from=0;;from+=1000){
       const {data,error}=await sb.from("docs").select("col,id,data").order("col").order("id").range(from,from+999);
       if(error) throw error;
@@ -423,7 +423,7 @@ async function verileriYukle(){
       if(data.length<1000) break;
     }
     for(const c of COLS) S[c]=o[c];
-    S.bhhareket=o.bhhareket; S.maliyet=o.maliyet; maliyetUygulaHepsi();
+    S.bhhareket=o.bhhareket; S.maliyet=o.maliyet; maliyetUygulaHepsi(); S.carigizli=o.carigizli; devirUygulaHepsi();
     AY=o.ayarlar; S.ayarlar=Object.assign({},DEF_AYAR,AY.genel||{}); SENK=AY.senkron||null;
     const ben=((AY.kullanicilar||{}).liste||[]).find(k=>String(k.eposta).toLowerCase()===String(KULLANICI.eposta).toLowerCase()); if(ben) KULLANICI.ad=ben.ad;
     if(!izin(view)){ view="panel"; history.replaceState(null,"","#panel"); }
@@ -436,7 +436,8 @@ async function verileriYukle(){
     else if(S[r.col]){
       if(r.col==="isemirleri"&&r.data&&r.data.onay){ const es=S.isemirleri[r.id]; if(!es||!es.onay||es.onay.zaman!==r.data.onay.zaman){ toast(`${plakaFmt(r.data.plaka)}: müşteri teklifi ${r.data.onay.durum==="red"?"ONAYLAMADI":"onayladı"}${r.data.onay.not?" · "+r.data.onay.not:""}`); if(F&&F.id===r.id){ F.onay=r.data.onay; F.onayGecmis=r.data.onayGecmis; } } }
       if(r.col==="maliyet"){ S.maliyet[r.id]=r.data; maliyetSoon(); }
-      else { if(["stok","isemirleri","satislar"].includes(r.col)) maliyetUygula(r.col,r.data); S[r.col][r.id]=r.data; } }
+      else if(r.col==="carigizli"){ S.carigizli[r.id]=r.data; if(S.musteriler[r.id]) devirUygula(S.musteriler[r.id]); }
+      else { if(["stok","isemirleri","satislar"].includes(r.col)) maliyetUygula(r.col,r.data); if(r.col==="musteriler") devirUygula(r.data); S[r.col][r.id]=r.data; } }
     renderSoon();
   }).subscribe();
 }
@@ -1489,6 +1490,9 @@ function maliyetUygula(col,d){
   return d;
 }
 function maliyetUygulaHepsi(){ if(!Object.keys(S.maliyet||{}).length) return; for(const c of ["stok","isemirleri","satislar"]) for(const d of Object.values(S[c])) maliyetUygula(c,d); }
+/* ---------- Cari açılış bakiyesi (yalnızca yönetici okuyabilir; carigizli) ---------- */
+function devirUygula(m){ if(!m) return m; const g=(S.carigizli||{})[m.id]; if(g&&g.devir!=null) m.devir=num(g.devir); return m; }
+function devirUygulaHepsi(){ if(!Object.keys(S.carigizli||{}).length) return; for(const m of Object.values(S.musteriler)) devirUygula(m); }
 let _malT=null; const maliyetSoon=()=>{ clearTimeout(_malT); _malT=setTimeout(()=>{ maliyetUygulaHepsi(); renderSoon(); },400); };
 
 /* ---------- Randevu ---------- */

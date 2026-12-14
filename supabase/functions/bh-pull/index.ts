@@ -149,6 +149,8 @@ Deno.serve(async (req) => {
 
     // --- Müşteri farkı (+ isimdeki plakadan araç)
     const mevcutMus = new Map((await allDocs("musteriler")).map((r) => [r.id, r.data]));
+    // Açılış bakiyesi (devir) yalnızca yöneticinin okuyabildiği carigizli kayıtlarında tutulur; karşılaştırma için geri birleştir
+    for (const g of await allDocs("carigizli")) if (mevcutMus.has(g.id)) mevcutMus.get(g.id).devir = g.data.devir;
     const bhIdden = new Map([...mevcutMus.values()].filter((m) => m.bhId).map((m) => [m.bhId, m]));
     const araclar = await allDocs("araclar");
     const plakalar = new Set(araclar.map((a) => a.data.plaka));

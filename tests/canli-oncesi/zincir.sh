@@ -46,7 +46,10 @@ from generate_series(1,160) g;
 insert into public.docs(col,id,data) values
  ('satislar','SAT1','{"id":"SAT1","no":"STS-1","kalemler":[{"stokId":"S1","adet":1,"fiyat":10}],"bhAktarildi":true,"bhFaturali":true,"iptal":false}'),
  ('maliyet','fis:satislar:SAT1','{"alis":{"S1":1.5}}'),
- ('musteriler','M1','{"id":"M1","ad":"Sentetik Müşteri"}'),
+ ('musteriler','M1','{"id":"M1","ad":"Sentetik Müşteri","devir":1250.75}'),
+ ('musteriler','M2','{"id":"M2","ad":"Sıfır Devir","devir":0}'),
+ ('musteriler','M3','{"id":"M3","ad":"Avanslı","devir":-120.5}'),
+ ('musteriler','M4','{"id":"M4","ad":"Devir alanı yok"}'),
  ('araclar','A1','{"id":"A1","plaka":"34TEST01"}'),
  ('ayarlar','bhhareket','{"id":"bhhareket","bakiye":{"M1":1250.5}}'),
  ('ayarlar','bh','{"id":"bh","kasaListesi":[{"id":"K1","title":"Nakit"}]}'),
@@ -57,8 +60,9 @@ set session_replication_role = origin;
 SQL
 q -At -c "select 'stok_alisli='||count(*) from docs where col='stok' and data ? 'alis'"
 
-echo "== 4) Migration'lar 009 → 019"
-for f in $(ls "$KOK"/supabase/migrations/0{09,1[0-9]}_*.sql | sort); do
+q -At -c "select string_agg(id||'='||coalesce(data->>'devir','YOK'),'|' order by id) from docs where col='musteriler'" > /tmp/devir_once.txt
+echo "== 4) Migration'lar 009 → 020"
+for f in $(ls "$KOK"/supabase/migrations/0{09,1[0-9],20}_*.sql | sort); do
   echo "   -> $(basename "$f")"; q -f "$f"
 done
 
@@ -177,8 +181,70 @@ do $$ begin
 end $$;
 SQL
 
+
+echo "== 5b) 020 cari devir gizliliği"
+q -At -c "select string_agg(m.id||'='||coalesce(g.data->>'devir','YOK'),'|' order by m.id) from docs m left join docs g on g.col='carigizli' and g.id=m.id where m.col='musteriler'" > /tmp/devir_sonra.txt
+diff /tmp/devir_once.txt /tmp/devir_sonra.txt && echo "OK 020: her müşterinin devir değeri carigizli'de birebir (sıfır, eksi ve olmayan dahil)"
+q <<'SQL'
+do $$ declare n int; begin
+  select count(*) into n from docs where col='musteriler' and data ? 'devir'; if n<>0 then raise exception 'HATA: müşteri kaydında devir kaldı (%)', n; end if;
+end $$;
+insert into private.akcan_user_roles(user_id, role) values
+ ('44444444-4444-4444-8444-444444444444','usta'), ('55555555-5555-4555-8555-555555555555','kasiyer') on conflict do nothing;
+-- usta ve kasiyer: carigizli kapalı, müşteri kaydında devir yok, devir yazamaz
+set role authenticated;
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"55555555-5555-4555-8555-555555555555"}',false), set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
+do $$ declare n int; begin
+  select count(*) into n from docs where col='carigizli'; if n<>0 then raise exception 'HATA: kasiyer carigizli okuyor'; end if;
+  select count(*) into n from docs where col='musteriler' and data ? 'devir'; if n<>0 then raise exception 'HATA: kasiyer devir görüyor'; end if;
+end $$;
+-- kalıcı güncelleme (hata yakalama bloğu dışında): devir yok sayılmalı, telefon kaydedilmeli
+update docs set data = data || '{"devir":999999,"tel":"0500"}'::jsonb where col='musteriler' and id='M1';
+do $$ begin
+  insert into docs(col,id,data) values ('carigizli','M9','{"devir":1}');
+  raise exception 'HATA: kasiyer carigizli yazdı';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+do $$ begin
+  if (select data->>'tel' from docs where col='musteriler' and id='M1') <> '0500' then raise exception 'HATA: kasiyerin telefon güncellemesi kaydedilmedi'; end if;
+  if (select data->>'devir' from docs where col='carigizli' and id='M1') <> '1250.75' then raise exception 'HATA: kasiyer güncellemesi devri değiştirdi'; end if;
+  if (select data ? 'devir' from docs where col='musteriler' and id='M1') then raise exception 'HATA: kasiyerin yazdığı devir müşteri kaydında kaldı'; end if;
+  raise notice 'OK 020 kasiyer: devir görünmüyor; yazdığı devir (999999) yok sayıldı, gerçek devir 1250.75 korundu; telefon güncellemesi kalıcı; carigizli yazamıyor';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"44444444-4444-4444-8444-444444444444"}',false), set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+do $$ declare n int; begin
+  select count(*) into n from docs where col='carigizli'; if n<>0 then raise exception 'HATA: usta carigizli okuyor'; end if;
+  raise notice 'OK 020 usta: carigizli kapalı';
+end $$;
+reset role;
+-- yönetici: okur ve değiştirir
+set role authenticated;
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"aaaaaaaa-0000-4000-8000-000000000001"}',false), set_config('request.jwt.claim.sub','aaaaaaaa-0000-4000-8000-000000000001',false);
+do $$ declare n int; begin
+  select count(*) into n from docs where col='carigizli'; if n<3 then raise exception 'HATA: yönetici carigizli göremiyor (%)', n; end if;
+  update docs set data = data || '{"devir":300}'::jsonb where col='musteriler' and id='M2';
+  if (select data->>'devir' from docs where col='carigizli' and id='M2') <> '300' then raise exception 'HATA: yönetici devir güncellemesi kaydedilmedi'; end if;
+  if (select data ? 'devir' from docs where col='musteriler' and id='M2') then raise exception 'HATA: devir müşteri kaydında kaldı'; end if;
+  raise notice 'OK 020 yönetici: devir okunuyor ve güncellenebiliyor';
+end $$;
+reset role;
+-- bh-pull (service_role) yolu
+set role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',false);
+update docs set data = data || '{"devir":77.5}'::jsonb where col='musteriler' and id='M4';
+reset role;
+do $$ begin
+  if (select data->>'devir' from docs where col='carigizli' and id='M4') <> '77.5' then raise exception 'HATA: bh-pull devri carigizli''ye yazılmadı'; end if;
+  delete from docs where col='musteriler' and id='M4';
+  if exists (select 1 from docs where col='carigizli' and id='M4') then raise exception 'HATA: silinen müşterinin devri kaldı'; end if;
+  raise notice 'OK 020 bh-pull yolu ve silme temizliği';
+end $$;
+SQL
+
 echo "== 6) Tekrar çalıştırma ve 018 geri dönüş provası"
-for f in 009 010 011 012 013 014 015 017 018 019; do q -f "$(ls "$KOK"/supabase/migrations/${f}_*.sql)"; done
+for f in 009 010 011 012 013 014 015 017 018 019 020; do q -f "$(ls "$KOK"/supabase/migrations/${f}_*.sql)"; done
 q -f "$KOK/supabase/geri_donus/018_geri.sql"
 q -At -c "select 'geri_donus_sonrasi_eski_tetikleyici='||count(*) from pg_trigger where tgname='docs_stok_maliyet_koru'"
 q -f "$KOK/supabase/migrations/018_canli_uyum.sql"
@@ -190,4 +256,9 @@ q -f "$KOK/supabase/geri_donus/019_geri.sql"
 q -At -c "select 'geri_donus_sonrasi_bhhareket_kurali='||(position('bhhareket' in qual)>0) from pg_policies where tablename='docs' and policyname='yetkili okur'"
 q -f "$KOK/supabase/migrations/019_rol_gizlilik_ek.sql"
 q -At -c "select 'yeniden_uygulama_sonrasi_bhhareket_kurali='||(position('bhhareket' in qual)>0) from pg_policies where tablename='docs' and policyname='yetkili okur'"
-echo "ZİNCİR PROVASI (019 DAHİL) BAŞARILI"
+echo "== 8) 020 geri dönüş provası"
+q -f "$KOK/supabase/geri_donus/020_geri.sql"
+q -At -c "select 'geri_donus_sonrasi_musteride_devir='||count(*) from docs where col='musteriler' and data ? 'devir'"
+q -f "$KOK/supabase/migrations/020_cari_devir_gizlilik.sql"
+q -At -c "select 'yeniden_uygulama_sonrasi_musteride_devir='||count(*) from docs where col='musteriler' and data ? 'devir'"
+echo "ZİNCİR PROVASI (020 DAHİL) BAŞARILI"

@@ -12,6 +12,7 @@ on:
       - "docs/security/**"
       - "package.json"
       - "package-lock.json"
+      - "scripts/**"
       - ".github/workflows/pr-test.yml"
   workflow_dispatch:
 
@@ -125,6 +126,9 @@ jobs:
           SQL
       - name: Yetkilendirme saldırı senaryoları
         run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f tests/sql/role-security-adversarial.sql
+      - name: Canlı baseline + 009→018 zincir provası (maliyet bütünlüğü, roller, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/canli-oncesi/zincir.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

@@ -71,3 +71,27 @@ Arka plan işleri migration sırasında çakışmasın diye bh-push/pull/hareket
 2. Canlıda salt okunur yedek rolü (`supabase/yonetim/yedek_okuyucu_rolu.sql`, parolayı kullanıcı belirler).
 3. GitHub secret'ları `AKCAN_YEDEK_DB_URL`, `AKCAN_YEDEK_SIFRE` (kullanıcı girer).
 4. Ücretsiz staging Supabase projesi `akcan-servis-staging` (eu-central-1).
+
+### 15.12.2026 01:35–02:10 canlı salt okunur güvenlik testleri (`BEGIN TRANSACTION READ ONLY`; hiçbir kayıt yazılmadı)
+
+| Test | Sonuç |
+|---|---|
+| anon → docs okuma | Reddedildi (izin yok) ✔ |
+| anon → `akcan_rol()` RPC | Reddedildi ✔ |
+| Listede olmayan giriş yapmış kullanıcı | Rol `yok`, 0 kayıt görüyor, `stok_son`'a erişemiyor, `akcan_stok_tuketim` "Yetkisiz" ✔ |
+| Yönetici hesabı | 13.970 kaydın tamamı, 5.281 maliyet, tüketim raporu çalışıyor ✔ |
+| **Kasiyer hesabı (gerçek, 15.12 00:41'de rolü uygulamadan kasiyer yapıldı)** | **AÇIK: 176 stok kartında alış fiyatı, 90 tedarikçi, 714 gider, 200 carinin bakiyesi (`ayarlar/bhhareket`), kasa kapanışı görünüyor.** Maliyet koleksiyonu ve kullanıcı listesi kapalı. |
+| `akcan_stok_tuketim`, `akcan_stok_izleme_baslangic`, `akcan_simdi_esitle` | İçlerinde rol kontrolü var (önceki denetimde "ustaya açık" denmişti; düzeltme: tüketim raporu yalnız yöneticiye çalışıyor). Kalan risk: SECURITY DEFINER'lar `public`'te ve `authenticated` EXECUTE yetkili → 016 bunları `private`'a taşıyor. |
+
+Rol değişikliğinin kaynağı (loglar): 21:40:59 UTC yönetici hesabıyla giriş (Mac/Safari, GitHub Pages sitesi) → 21:41:13 ve 21:41:15 `kullanici-yonet` çağrıları → `ayarlar/kullanicilar` 21:41:15'te güncellendi. Uygulamanın kendi kullanıcı yönetimi ekranından yapılmış meşru bir işlem.
+
+### 016 ön koşulu ve veri etkisi (canlı, salt okunur ölçüm)
+* Kullanıcı listesi: 2 kayıt, ikisi de tek bir doğrulanmış Auth hesabına eşleşiyor → 016 durmaz. Roller: yönetici + kasiyer.
+* Stok kartlarında alış fiyatı: 176 (hepsi sayısal). Maliyet kaydıyla aynı: 154; farklı: 6 (2'sinde maliyet 0); maliyet kaydı yok: 16.
+* 016'nın veri değişikliği: 176 kartın `alis` alanı `maliyet` koleksiyonuna taşınır (154 aynı değer, 6 güncellenir, 16 yeni kayıt), stok kartlarından `alis` silinir. Stok adedi, satış fiyatı ve diğer alanlar değişmez. Fiş maliyet snapshot'ları (5) değişmez.
+
+### 019_rol_gizlilik_ek (yeni)
+016'nın izin listesinde iki açık kalıyordu: `ayarlar/bhhareket` (cari bakiyeler) usta/kasiyere, `kasakapanis` kasiyere açıktı. 019 bunları yalnız yöneticiye açar; arayüzde kasiyer menüsünden "Kasa" kaldırıldı. Veri değiştirmez. Zincir provasında doğrulandı; geri dönüş betiği `supabase/geri_donus/019_geri.sql`.
+
+### Açık kalan (ayrı tasarım gerekir)
+* `musteriler.devir` (34 caride açılış bakiyesi) usta/kasiyere görünür. Kapatmak için alanın korumalı koleksiyona taşınması + bh-pull ve arayüz değişikliği gerekir.

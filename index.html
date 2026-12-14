@@ -253,7 +253,7 @@ let IMPORT=null, SENK=null, YEDEKLER=null;
 let TUK={veri:null,bas:null,zaman:0,yukleniyor:false,hata:""}, SIP={adet:{},sec:{},depo:"",hedef:14,q:""};
 let ROL="yonetici", KULLANICI={eposta:"",ad:"",rol:"yonetici"};
 const ROL_AD={yonetici:"Yönetici",usta:"Usta",kasiyer:"Kasiyer"};
-const ROL_GORUNUM={usta:["panel","isemirleri","randevu","araclar","musteriler","stok"],kasiyer:["panel","isemirleri","randevu","satis","araclar","musteriler","stok","kasa"]};
+const ROL_GORUNUM={usta:["panel","isemirleri","randevu","araclar","musteriler","stok"],kasiyer:["panel","isemirleri","randevu","satis","araclar","musteriler","stok"]};
 const izin=v=>ROL==="yonetici"||(ROL_GORUNUM[ROL]||[]).includes(v);
 const YON=()=>ROL==="yonetici";
 function rolUygula(){

@@ -1,0 +1,96 @@
+# HARİCİ YEDEK + GERİ YÜKLEME PROVASI
+# - Her gece 04:37 (TR) ve elle çalıştırılabilir. Canlıya YAZMAZ; yalnızca okur.
+# - Yedek AES-256 ile şifrelenir ve GitHub'da (Supabase dışında) 90 gün saklanır.
+#   Depo herkese açık olduğu için yedek ŞİFRESİZ asla yüklenmez.
+# - Her yedek aynı çalıştırmada boş bir PostgreSQL 17'ye geri yüklenip kaynakla birebir karşılaştırılır.
+#   Karşılaştırma başarısızsa iş kırmızı olur ve GitHub e-posta bildirimi gönderir.
+#
+# Gerekli depo secret'ları (Settings → Secrets and variables → Actions):
+#   AKCAN_YEDEK_DB_URL  Supabase "Session pooler" bağlantı adresi (IPv4). Salt okunur yedek
+#                       rolüyle (supabase/yonetim/yedek_okuyucu_rolu.sql) kullanılması önerilir.
+#   AKCAN_YEDEK_SIFRE   Uzun, rastgele şifreleme parolası. Kaybedilirse yedekler açılamaz:
+#                       ayrıca güvenli bir yerde (parola yöneticisi) saklayın.
+name: Yedek
+
+on:
+  schedule:
+    - cron: "37 1 * * *"   # 01:37 UTC = 04:37 İstanbul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: { group: yedek, cancel-in-progress: false }
+
+jobs:
+  yedek:
+    name: Yedek al (şifreli)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      dosya: ${{ steps.al.outputs.dosya }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret kontrolü
+        env:
+          U: ${{ secrets.AKCAN_YEDEK_DB_URL }}
+          S: ${{ secrets.AKCAN_YEDEK_SIFRE }}
+        run: |
+          if [ -z "$U" ] || [ -z "$S" ]; then
+            echo "::error::AKCAN_YEDEK_DB_URL ve AKCAN_YEDEK_SIFRE secret'ları tanımlı değil; yedek alınamadı."
+            exit 1
+          fi
+          if [ ${#S} -lt 20 ]; then echo "::error::AKCAN_YEDEK_SIFRE en az 20 karakter olmalı."; exit 1; fi
+      - name: PostgreSQL 17 istemcisini kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Yedek al
+        id: al
+        env:
+          KAYNAK_DB_URL: ${{ secrets.AKCAN_YEDEK_DB_URL }}
+          YEDEK_SIFRE: ${{ secrets.AKCAN_YEDEK_SIFRE }}
+        run: |
+          bash scripts/yedek/al.sh cikti
+          echo "dosya=$(ls cikti/*.gpg | xargs -n1 basename)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: akcan-yedek
+          path: cikti/
+          retention-days: 90
+          if-no-files-found: error
+
+  dogrula:
+    name: Geri yükleme provası (PostgreSQL 17)
+    needs: yedek
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: akcan-yedek, path: cikti }
+      - name: PostgreSQL 17 istemcisini kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Geri yükle ve karşılaştır
+        env:
+          YEDEK_SIFRE: ${{ secrets.AKCAN_YEDEK_SIFRE }}
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: bash scripts/yedek/dogrula.sh "cikti/${{ needs.yedek.outputs.dosya }}"

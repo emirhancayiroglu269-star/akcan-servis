@@ -2,7 +2,7 @@
 
 ## 1. Amaç ve güvenli sınır
 
-Bu belge `009_uid_role_authorization.sql` migration'ı için kontrol listesidir.
+Bu belge `016_uid_role_authorization.sql` migration'ı için kontrol listesidir.
 
 - PR #3 açık ve taslaktır; `main` dalına birleştirilmemiştir.
 - Bu belgeyi güncellemek canlı Supabase'e, Auth'a, RLS/GRANT ayarlarına veya Edge Function'a dokunmaz.
@@ -99,7 +99,7 @@ Canlıya geçmeden önce, yalnızca salt okunur şekilde yeniden kontrol edilece
 4. İzole, ayrı kurtarma veritabanında restore testi yap; asla canlı veritabanının üzerine test restore yapma.
 5. Auth kurtarma kapsamı ve Storage obje geri yükleme yaklaşımını ayrıca netleştir.
 6. Migration dosyasının SHA-256 değerini kaydet.
-7. Ancak açık onaydan sonra `009_uid_role_authorization.sql` migration'ını uygula.
+7. Ancak açık onaydan sonra `016_uid_role_authorization.sql` migration'ını uygula.
 8. UID/rol sayıları, en az bir yönetici, RLS/ACL, RPC izinleri ve doğrudan rol tablosu erişimini salt okunur kontrollerle doğrula.
 9. ROLE-001, ROLE-002 ve normal kullanıcı yetkilerini test et.
 10. Edge Function deploy ve Leaked Password Protection ayarı ayrı onay ve işlem gerektirir.

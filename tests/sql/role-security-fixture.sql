@@ -1,4 +1,4 @@
--- Disposable PostgreSQL 17 fixture for migration 009. Contains synthetic users only.
+-- Disposable PostgreSQL 17 fixture for migration 016 (eski adı 009_uid_role_authorization). Contains synthetic users only.
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
@@ -74,7 +74,7 @@ insert into public.docs(col,id,data) values
  ('bhhareket','test-bh','{}'::jsonb);
 
 
--- Legacy objects are intentionally present so migration 009 must replace them.
+-- Legacy objects are intentionally present so migration 016 (eski adı 009_uid_role_authorization) must replace them.
 create or replace function public.akcan_maliyet_yetkili()
 returns boolean language sql stable as $$ select true $$;
 create or replace function public.akcan_maliyet_ayir()

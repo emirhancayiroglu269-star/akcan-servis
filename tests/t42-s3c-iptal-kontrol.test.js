@@ -1,6 +1,16 @@
 // S-3c: iptal isteğinden önce zorunlu faturalaşma kontrolü (BizimHesap hesap hareketleri). Rapor senaryoları
 // T12–T16 + ekler. Sahte BizimHesap + sahte veritabanı; canlı Supabase'e ve BizimHesap'a bağlanmaz.
 // T15 ve T16'da canlıdaki eski kod (main dalı) da aynı sahte ortamda çalıştırılıp karşılaştırılır.
+// main dalındaki (canlıdaki) bh-push kodu. CI'daki sığ checkout'ta yerel "main" dalı
+// bulunmadığı için sırayla main → origin/main → origin'den main'i sığ çekme denenir.
+function eskiKod() {
+  const dosya = ":supabase/functions/bh-push/index.ts";
+  for (const ref of ["main", "origin/main"]) {
+    try { return execFileSync("git", ["-C", kok, "show", ref + dosya], { stdio: ["ignore", "pipe", "ignore"] }); } catch {}
+  }
+  execFileSync("git", ["-C", kok, "fetch", "--depth=1", "origin", "main"], { stdio: "ignore" });
+  return execFileSync("git", ["-C", kok, "show", "FETCH_HEAD" + dosya]);
+}
 const path = require("path"), os = require("os"), fs = require("fs");
 const { execFileSync } = require("child_process");
 const esbuild = require("esbuild");
@@ -17,7 +27,7 @@ const derle = async (giris, cikti) => esbuild.build({
   // Canlıdaki kod (main): yalnızca okunur, geçici klasöre yazılıp derlenir
   const eskiKlasor = fs.mkdtempSync(path.join(os.tmpdir(), "bh-push-main-"));
   fs.mkdirSync(path.join(eskiKlasor, "bh-push")); fs.mkdirSync(path.join(eskiKlasor, "_shared"));
-  fs.writeFileSync(path.join(eskiKlasor, "bh-push", "index.ts"), execFileSync("git", ["-C", kok, "show", "main:supabase/functions/bh-push/index.ts"]));
+  fs.writeFileSync(path.join(eskiKlasor, "bh-push", "index.ts"), eskiKod());
   fs.writeFileSync(path.join(eskiKlasor, "_shared", "bh.ts"), "");
   const eskiCikti = path.join(os.tmpdir(), "bh-push-main-" + process.pid + ".mjs");
   await derle(path.join(eskiKlasor, "bh-push", "index.ts"), eskiCikti);

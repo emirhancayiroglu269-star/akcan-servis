@@ -1,4 +1,4 @@
-﻿CREATE OR REPLACE FUNCTION private.akcan_stok_tuketim(
+CREATE OR REPLACE FUNCTION private.akcan_stok_tuketim(
   gun_sayisi integer DEFAULT 30
 )
 RETURNS TABLE(

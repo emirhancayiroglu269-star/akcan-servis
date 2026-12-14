@@ -95,3 +95,21 @@ Rol değişikliğinin kaynağı (loglar): 21:40:59 UTC yönetici hesabıyla giri
 
 ### Açık kalan (ayrı tasarım gerekir)
 * `musteriler.devir` (34 caride açılış bakiyesi) usta/kasiyere görünür. Kapatmak için alanın korumalı koleksiyona taşınması + bh-pull ve arayüz değişikliği gerekir.
+
+### 15.12.2026 01:40–02:00 son güvenlik kontrolü
+
+**020_cari_devir_gizlilik (yeni).** Müşteri açılış bakiyesi (`devir`) yalnız yöneticiye açık `carigizli` koleksiyonuna taşınır.
+Müşteri kaydına devir yazılırsa tetikleyici ayırır: yönetici/bh-pull yazdıysa kaydedilir, usta/kasiyer yazdıysa yok sayılır. Müşteri silinince carigizli kaydı da silinir.
+Arayüz (`devirUygula`) ve bh-pull, alış fiyatındaki desenle değeri geri birleştirir (bh-pull her 5 dakikada boşuna 202 müşteri yazmasın diye).
+Zincir provası: 202 müşterinin devri (sıfır, eksi ve alanı olmayan dahil) önce/sonra birebir; kasiyerin yazdığı 999999 yok sayıldı, gerçek değer korundu; usta/kasiyer carigizli okuyamıyor/yazamıyor; yönetici okuyor/güncelliyor; geri dönüş devirleri müşteri kayıtlarına geri yazıyor.
+Canlı ölçüm: 202 müşteride devir alanı var (hepsi sayısal), 34'ü sıfırdan farklı.
+
+**016 maliyet taşıma: kart kart doğrulama yöntemi** (`supabase/kontrol/016_maliyet_dogrulama.sql`).
+016'nın kendi kuralıyla (maliyet := mevcut maliyet kaydı || {alis: stok kartındaki alış}) beklenen maliyet koleksiyonu hesaplanır ve parmak izi alınır; 016 sonrası gerçek koleksiyonun izi aynı olmalıdır. Tek kartta 0,01 TL fark izi bozar (yerel negatif testte kanıtlandı).
+Canlı ÖNCE ölçümü (15.12.2026 01:40, salt okunur): beklenen 5.297 kayıt, iz `0fa648e459f60e6a6c0582e2ee001c4a`. **bh-pull alış fiyatı güncellerse bu iz değişir: ölçüm bakım penceresinde cron durdurulduktan sonra TEKRARLANIR.**
+Değeri değişecek / yeni oluşacak 22 kart sohbet raporunda kod ve adıyla listelendi (gerçek fiyatlar herkese açık depoya yazılmaz).
+
+**019 canlı veri üzerinde doğrulandı** (politika ifadesi rol adıyla canlı verinin üzerinde değerlendirildi): 016 sonrası usta/kasiyer cari bakiye belgesini, kasiyer kasa kapanışını görüyordu; 019 sonrası ikisi de 0. Kasiyer satışları (5) ve kasa adlarını görmeye devam ediyor. Devirli 34 müşteri 019'da hâlâ görünür → 020 ile kapanır.
+
+**PostgreSQL 17 geri yükleme.** `al.sh` ile alınan şifreli yedek, PostgreSQL **17.6** sunucusuna `dogrula.sh` ile geri yüklendi: 13 manifest satırı (5.292 stok, 5.281 maliyet, 2.263 hareket, 10.488 stok_son…) birebir; yanlış parola reddedildi; gizli değer yedekte yok.
+Sınır: bu ortamda pg_dump/pg_restore 17 kurulamadığı için dump PostgreSQL 16 araçlarıyla alındı. **pg_dump 17 → pg_restore 17 → postgres:17 yolunun kesin kanıtı, `yedek.yml`'nin canlıdan aldığı ilk gerçek yedektir; o yeşil olmadan canlı değişiklik yapılmaz.**

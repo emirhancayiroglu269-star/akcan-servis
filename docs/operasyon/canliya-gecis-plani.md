@@ -270,3 +270,4 @@ Onay: kullanıcı, 10:38 (TR).
 Dağıtım: 07:39:25 UTC, kullanici-yonet + _shared/bh.ts → v2, ACTIVE, verify_jwt=true, ezbr 1b5c53f2…. Geri okunan iki dosya depodaki kodla (sha256 d94ca60b…) aynı.
 Sonra (07:39:31 UTC): veri değişmedi (docs 14186, son yazma 07:06:49; kullanıcı listesi ve rol tablosu 06:49:16, feabf446 yönetici / cd49cd84 kasiyer); Auth hesabı 2 (davet gönderilmedi); cron 0; net kuyruğu 0.
 Bekleyen: kullanıcının tarayıcıdan kimliksiz testi (beklenen HTTP 401, ağ geçidi kimlik hatası).
+- 10:40 TR: kullanıcı tarayıcıdan kimliksiz GET ile kullanici-yonet v2 → HTTP 401, `UNAUTHORIZED_NO_AUTH_HEADER` / `Missing authorization header` (ağ geçidi) ✅.

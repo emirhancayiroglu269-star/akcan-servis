@@ -255,3 +255,11 @@ Onay: kullanıcı, 10:21 (TR).
 Dağıtım: 07:24:46 UTC, bh-push + _shared/bh.ts birlikte → v7, ACTIVE, verify_jwt=false, ezbr 70bfeac6…. get_edge_function ile geri okunan iki dosya depodaki kodla (entegrasyon/tek-hat, bh-push sha256 22532af7…) aynı.
 Sonra (07:25 UTC): bh-pull v9 ve kullanici-yonet v1 değişmedi; docs 14186, son yazma 07:06:49 (değişmedi), cron 0, net kuyruğu 0, bhKilit 0.
 Bekleyen: kullanıcının tarayıcıdan kimliksiz GET testi (beklenen {"error":"yetkisiz"}, HTTP 401).
+- 10:27 TR: kullanıcı tarayıcıdan kimliksiz GET ile bh-push v7 → `{"error":"yetkisiz"}` (401) ✅.
+
+### kullanici-yonet dağıtım öncesi kontrol (07:28 UTC; dağıtılmadı)
+- Canlı: kullanici-yonet v1, ezbr ce4a739c… (yedekle aynı), verify_jwt=true; bh-pull v9, bh-push v7 değişmedi.
+- Yeni kod: 175 satır, sha256 d94ca60b…, CI aab4153 ile aynı, sözdizimi OK; bağımlılık _shared/bh.ts (sb); config.toml verify_jwt=true.
+- Şema izi 41d7d539… ✅; public.akcan_rol (invoker) → private.akcan_rol (definer); authenticated private USAGE ✅; akcan_yonetici_rol_guncelle yalnız service_role ✅.
+- Kullanıcı listesi: 2 kayıt, ikisinde de uid ve e-posta var, rol tablosuyla uyumlu; Auth: 2 hesap, e-posta doğrulanmış, ilk şifre bayrağı yok, e-postalar listeyle aynı.
+- Veritabanı davranış testi (tümü kasıtlı hatayla geri alındı; sonra kullanicilar ve rol tablosu güncelleme zamanı 06:49:16, değişmedi): akcan_rol UID'den yonetici/kasiyer ✅; authenticated doğrudan rol fonksiyonu 42501 ✅; son yöneticiyi düşürme ve çıkarma "En az bir yönetici kalmalı." ✅; UID–e-posta uyuşmazlığı 42501 ✅; kasiyer rolünü aynen yazma çalışıyor, uid korunuyor ✅.

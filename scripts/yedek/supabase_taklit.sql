@@ -17,6 +17,12 @@ do $$ begin
   end;
 end $$;
 grant usage on schema public to anon, authenticated, service_role;
+-- Supabase'in public şemasındaki varsayılan yetkileri (canlıda pg_default_acl, 15.12.2026 okundu):
+-- yeni tablolar, fonksiyonlar ve diziler anon/authenticated/service_role'e açık doğar.
+-- Testlerin canlıdan iyimser olmaması için aynısı uygulanır; migration'lar gereken yerde açıkça geri almalıdır.
+alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant execute on functions to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant usage, select, update on sequences to anon, authenticated, service_role;
 
 create schema if not exists auth;
 create table if not exists auth.users (

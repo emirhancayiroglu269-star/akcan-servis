@@ -14,5 +14,6 @@ AS $function$
                    where d.col='ayarlar' and d.id='kullanicilar' and lower(k->>'eposta')=lower(auth.jwt()->>'email') limit 1), 'yok')
   end
 $function$;
-revoke all on function public.akcan_rol() from public, anon;
-grant execute on function public.akcan_rol() to authenticated;
+-- yetkiler canlıdaki proacl ile birebir (authenticated + service_role)
+revoke all on function public.akcan_rol() from public, anon, authenticated, service_role;
+grant execute on function public.akcan_rol() to authenticated, service_role;

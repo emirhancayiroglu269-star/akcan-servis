@@ -1,4 +1,6 @@
 -- 018 GERİ DÖNÜŞ: kayıt dışı eski maliyet tetikleyicisini canlıdaki haliyle geri kurar.
+-- Fonksiyon gövdesi baseline'dan (canlı pg_get_functiondef) birebir alınmıştır (15.12.2026 düzeltmesi:
+-- önceki sürüm aynı mantığı farklı biçimde yazıyordu; parmak izi canlıyla tutmuyordu).
 -- Yalnız 016 de geri alınıyorsa gerekir. Veri değiştirmez. Tekrar çalıştırılabilir.
 CREATE OR REPLACE FUNCTION public.akcan_stok_maliyet_koru()
  RETURNS trigger
@@ -11,10 +13,18 @@ BEGIN
     THEN
         IF TG_OP = 'INSERT' AND NEW.col = 'stok' THEN
             NEW.data := COALESCE(NEW.data, '{}'::jsonb) - 'alis';
-        ELSIF TG_OP = 'UPDATE' AND (OLD.col = 'stok' OR NEW.col = 'stok') THEN
+
+        ELSIF TG_OP = 'UPDATE'
+          AND (OLD.col = 'stok' OR NEW.col = 'stok') THEN
+
             IF OLD.col = 'stok' AND NEW.col = 'stok' THEN
                 IF OLD.data ? 'alis' THEN
-                    NEW.data := jsonb_set(COALESCE(NEW.data, '{}'::jsonb), '{alis}', OLD.data->'alis', true);
+                    NEW.data := jsonb_set(
+                        COALESCE(NEW.data, '{}'::jsonb),
+                        '{alis}',
+                        OLD.data->'alis',
+                        true
+                    );
                 ELSE
                     NEW.data := COALESCE(NEW.data, '{}'::jsonb) - 'alis';
                 END IF;
@@ -23,6 +33,7 @@ BEGIN
             END IF;
         END IF;
     END IF;
+
     RETURN NEW;
 END;
 $function$;

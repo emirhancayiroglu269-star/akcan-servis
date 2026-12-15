@@ -126,9 +126,15 @@ jobs:
           SQL
       - name: Yetkilendirme saldırı senaryoları
         run: PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres -f tests/sql/role-security-adversarial.sql
-      - name: Canlı baseline + 009→018 zincir provası (maliyet bütünlüğü, roller, geri dönüş)
+      - name: Canlı baseline + 009→020 zincir provası (maliyet bütünlüğü, roller, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/canli-oncesi/zincir.sh
+      - name: Geçiş penceresi uyumu + canlı hacminde süre ölçümü (baseline = canlı parmak izi)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/canli-oncesi/gecis_uyum.sh 6323e5f772317b6da38696a600fdd9be
+      - name: Tam geri dönüş provası (020→009 sonrası şema = canlı; veri korunumu; yeniden ileri)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/canli-oncesi/geri_donus.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

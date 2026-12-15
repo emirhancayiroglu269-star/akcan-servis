@@ -285,3 +285,25 @@ grant execute on function public.bh_cagir(text), public.bh_push_tetikle(), publi
 
 -- ===================== Gizli ayar adları (değerler yok) =====================
 -- public.akcan_gizli: fn_url, fn_secret     vault.secrets: (boş)
+
+-- ---------------------------------------------------------------------------
+-- FONKSİYON YETKİLERİ: canlıdaki proacl birebir (15.12.2026 salt okunur okundu).
+-- Supabase public şemasında yeni fonksiyonlara varsayılan olarak anon/authenticated/service_role
+-- EXECUTE verir; yetkiler burada açıkça sabitlenir ki baseline her ortamda canlıyla aynı olsun.
+-- ---------------------------------------------------------------------------
+revoke all on function public.akcan_rol() from public, anon, authenticated, service_role;
+grant execute on function public.akcan_rol() to authenticated, service_role;
+revoke all on function public.akcan_simdi_esitle() from public, anon, authenticated, service_role;
+grant execute on function public.akcan_simdi_esitle() to authenticated, service_role;
+revoke all on function public.akcan_stok_izle() from public, anon, authenticated, service_role;
+grant execute on function public.akcan_stok_izle() to service_role;
+revoke all on function public.akcan_stok_izleme_baslangic() from public, anon, authenticated, service_role;
+grant execute on function public.akcan_stok_izleme_baslangic() to authenticated, service_role;
+revoke all on function public.akcan_stok_maliyet_koru() from public, anon, authenticated, service_role;
+revoke all on function public.akcan_stok_tuketim(integer) from public, anon, authenticated, service_role;
+grant execute on function public.akcan_stok_tuketim(integer) to authenticated, service_role;
+revoke all on function public.bh_cagir(text) from public, anon, authenticated, service_role;
+grant execute on function public.bh_cagir(text) to service_role;
+revoke all on function public.bh_push_tetikle() from public, anon, authenticated, service_role;
+grant execute on function public.bh_push_tetikle() to service_role;
+grant execute on function public.docs_touch() to public, anon, authenticated, service_role;

@@ -186,3 +186,14 @@ Onay: kullanıcı, 10:00 (TR). Kapsam yalnız 018.
 Ön kontrol (07:01:06 UTC): iz 9c0ab265… (25/11/4), son migration 017; dosya sha256 f71ce744… = CI aab4153; kilit/aktif işlem 0; maliyet 5297 / 0fa648e4…; eski fonksiyona tek bağımlı nesne kendi tetikleyicisi.
 Uygulama: 07:01:29 UTC, `apply_migration` 018_canli_uyum, begin/commit, `set local lock_timeout = '5s'`.
 Sonuç (07:01:30 UTC): iz 9e438dd4d8fcba207a82fa3398372b85 ✅ (24/10/4); docs_stok_maliyet_koru tetikleyicisi ve akcan_stok_maliyet_koru() kaldırıldı ✅; kalan 10 tetikleyicinin tanım izleri öncekiyle birebir ✅; maliyet 5297 / 0fa648e4… değişmedi ✅; stokta alış 0; docs 13985, son yazma 06:49:16; migration 22 (009–018).
+
+## Canlı uygulama günlüğü — 019 (15.12.2026)
+
+Onay: kullanıcı, 10:02 (TR). Kapsam yalnız 019.
+Ön kontrol (07:02:37 UTC): iz 9e438dd4… (24/10/4), son migration 018; UID/rol 2/2, liste uyumlu; dosya sha256 af40678c… = CI aab4153; kilit/aktif işlem 0; kasakapanis 1 kayıt, iz (veri+updated_at) 52809f05…; bhhareket iz ecec0e89…. Erişim ÖNCE: yönetici ve kasiyer kasakapanis=1, bhhareket=1; yetkisiz 0.
+Uygulama: 07:02:55 UTC, `apply_migration` 019_rol_gizlilik_ek, begin/commit, `set local lock_timeout = '5s'`.
+Erişim SONRA (kimliğe bürünerek; tüm blok kasıtlı hatayla geri alındı):
+- Yönetici: kasakapanis okuma 1, güncelleme 1 satır, ekleme izinli; bhhareket 1; satış 5; müşteri 201.
+- Kasiyer: kasakapanis okuma 0, güncelleme 0 satır, ekleme 42501; bhhareket 0; satış 5 ve müşteri 201 (değişmedi).
+- Yetkisiz UID: hepsi 0, ekleme 42501.
+Sonuç (07:03:23 UTC): iz 88c3b2ee12998d9b5b6337f4e721cf70 ✅ (24/10/4); migration 23; kasakapanis 1 kayıt, iz 52809f05… değişmedi ✅; bhhareket değişmedi; test kaydı kalmadı (0); "yonetici siler" politikası değişmedi; docs 13985, son yazma 06:49:16.

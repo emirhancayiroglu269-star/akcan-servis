@@ -113,3 +113,11 @@ Değeri değişecek / yeni oluşacak 22 kart sohbet raporunda kod ve adıyla lis
 
 **PostgreSQL 17 geri yükleme.** `al.sh` ile alınan şifreli yedek, PostgreSQL **17.6** sunucusuna `dogrula.sh` ile geri yüklendi: 13 manifest satırı (5.292 stok, 5.281 maliyet, 2.263 hareket, 10.488 stok_son…) birebir; yanlış parola reddedildi; gizli değer yedekte yok.
 Sınır: bu ortamda pg_dump/pg_restore 17 kurulamadığı için dump PostgreSQL 16 araçlarıyla alındı. **pg_dump 17 → pg_restore 17 → postgres:17 yolunun kesin kanıtı, `yedek.yml`'nin canlıdan aldığı ilk gerçek yedektir; o yeşil olmadan canlı değişiklik yapılmaz.**
+
+### 15.12.2026 09:21 — Rol kararı (kullanıcı onayı)
+016 için rol listesi onaylandı ve değiştirilmeyecek: akc***@gmail.com → **yönetici**, emi***@gmail.com → **kasiyer** (UID tablosuna kalıcı kasiyer).
+Bu onay YALNIZ rol listesinin doğruluğu içindir; 009–020 uygulaması, cron durdurma, Edge Function dağıtımı ve main birleştirme ayrı ayrı onaya bağlıdır.
+Bakım penceresinde her kritik aşamadan önce sonuç bildirilir ve onay beklenir.
+
+Doğrulama (09:22, salt okunur): 2/2 kayıt tek bir doğrulanmış Auth hesabına eşleşiyor (UID önekleri feabf446…, cd49cd84…), yinelenen e-posta 0, liste son güncelleme 14.12 21:41 UTC.
+**016'dan hemen önce bu kontrol tekrarlanır; sonuç 2/2 değilse veya roller farklıysa işlem durur ve kullanıcıya sorulur.**

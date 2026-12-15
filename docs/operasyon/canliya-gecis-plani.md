@@ -263,3 +263,10 @@ Bekleyen: kullanıcının tarayıcıdan kimliksiz GET testi (beklenen {"error":"
 - Şema izi 41d7d539… ✅; public.akcan_rol (invoker) → private.akcan_rol (definer); authenticated private USAGE ✅; akcan_yonetici_rol_guncelle yalnız service_role ✅.
 - Kullanıcı listesi: 2 kayıt, ikisinde de uid ve e-posta var, rol tablosuyla uyumlu; Auth: 2 hesap, e-posta doğrulanmış, ilk şifre bayrağı yok, e-postalar listeyle aynı.
 - Veritabanı davranış testi (tümü kasıtlı hatayla geri alındı; sonra kullanicilar ve rol tablosu güncelleme zamanı 06:49:16, değişmedi): akcan_rol UID'den yonetici/kasiyer ✅; authenticated doğrudan rol fonksiyonu 42501 ✅; son yöneticiyi düşürme ve çıkarma "En az bir yönetici kalmalı." ✅; UID–e-posta uyuşmazlığı 42501 ✅; kasiyer rolünü aynen yazma çalışıyor, uid korunuyor ✅.
+
+### kullanici-yonet dağıtımı (15.12.2026)
+Onay: kullanıcı, 10:38 (TR).
+Ön kontrol (07:38:28 UTC): kullanici-yonet v1 (ezbr ce4a739c…) ✅; şema izi 41d7d539… ✅; cron 0; bh-pull v9, bh-push v7.
+Dağıtım: 07:39:25 UTC, kullanici-yonet + _shared/bh.ts → v2, ACTIVE, verify_jwt=true, ezbr 1b5c53f2…. Geri okunan iki dosya depodaki kodla (sha256 d94ca60b…) aynı.
+Sonra (07:39:31 UTC): veri değişmedi (docs 14186, son yazma 07:06:49; kullanıcı listesi ve rol tablosu 06:49:16, feabf446 yönetici / cd49cd84 kasiyer); Auth hesabı 2 (davet gönderilmedi); cron 0; net kuyruğu 0.
+Bekleyen: kullanıcının tarayıcıdan kimliksiz testi (beklenen HTTP 401, ağ geçidi kimlik hatası).

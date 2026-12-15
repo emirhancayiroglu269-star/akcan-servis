@@ -233,3 +233,11 @@ Yeni (entegrasyon/tek-hat): config.toml verify_jwt aynı (false/false/true). mai
 Canlı uyum: akcan_bh_yama/kilit_al/rol_guncelle yalnız service_role; iki hesapta ilk şifre bayrağı yok, e-posta doğrulanmış; rolü olmayan Auth hesabı 0; kullanıcı listesinde iki kayıtta da uid var.
 Mükerrer: son bh-pull (06:30 UTC) BizimHesap'tan 200 müşteri aldı; F853… silindikten sonraki çalışmalar 0 müşteri yazdı → cari BizimHesap listesinde görünmüyor, yeniden oluşturma riski düşük (takip konusu açık kalır).
 Not: guncelleme.yml, SUPABASE_ACCESS_TOKEN varsa main'e merge'de bu üç fonksiyonu otomatik dağıtır (aynı kod; zararsız ama sürüm artar).
+
+## Edge Function dağıtımı (15.12.2026) — DURAKLATILDI
+
+Onay: kullanıcı, 10:11 (TR). Sıra: bh-pull → bh-push → kullanici-yonet.
+Ön kontrol (07:11:54 UTC): iz 41d7d539… ✅; canlı bh-pull v8 / bh-push v6 / kullanici-yonet v1, ezbr yedekle aynı ✅; yedek dosyaları mevcut, esbuild sözdizimi OK ✅; UID/rol 2/2 ✅; cron 0.
+bh-pull: 07:13:13 UTC dağıtıldı → v9, ACTIVE, verify_jwt=false, ezbr 24559d9a…; get_edge_function ile geri okunan iki dosya (bh-pull/index.ts, _shared/bh.ts) depodaki kodla aynı.
+DURMA NEDENİ: kimliksiz istek (401) testi yapılamadı — çalışma alanının ağı supabase.co'ya izin vermiyor (proxy 403); veritabanından pg_net ile GET denemesi otomatik güvenlik denetimince engellendi. Koşul gereği bh-push ve kullanici-yonet'e geçilmedi; geri dönüş yapılmadı.
+Durum: bh-pull v9 canlıda; bh-push v6 ve kullanici-yonet v1 değişmedi; cron kapalı olduğu için bh-pull çağrılmıyor.

@@ -5,6 +5,16 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+  -- yedekteki GRANT satırları bu role atıf yapar; geri yüklemede giriş yetkisiz olarak bulunmalı
+  if not exists (select 1 from pg_roles where rolname='akcan_yedek_okuyucu') then create role akcan_yedek_okuyucu nologin; end if;
+  -- Supabase'in kendi rolleri: canlı yedekteki varsayılan yetki (ALTER DEFAULT PRIVILEGES) ve GRANT satırları bunlara atıf yapar
+  declare r text; begin
+    foreach r in array array['supabase_admin','supabase_auth_admin','supabase_storage_admin','supabase_realtime_admin',
+                             'supabase_replication_admin','supabase_read_only_user','supabase_functions_admin',
+                             'authenticator','dashboard_user','pgbouncer','supabase_etl_admin'] loop
+      if not exists (select 1 from pg_roles where rolname = r) then execute format('create role %I nologin', r); end if;
+    end loop;
+  end;
 end $$;
 grant usage on schema public to anon, authenticated, service_role;
 

@@ -205,3 +205,16 @@ Onay: kullanıcı, 10:04 (TR). Ölçüm 07:04:41 UTC.
 - Beklenen 020 sonrası: carigizli 201 / bfb9b5eeffc9fe2ceb8d35e0014ff56f; 201 müşteri belgesinden devir kaldırılır, devirsiz iz 30e86d2d73f37ccf447e0871e03c01a2; devir kalan 0. bh_push tetiklenecek müşteri 0, vault adresi yok.
 - Geri dönüş: 020_geri ifadeleri canlı veride simüle edildi → müşteri izi 65c22092… (önceyle özdeş). Yerel PG17'de 009–019 + 201 yapay müşteri (34 sıfır-dışı) ile 020 → 020_geri: veri birebir döndü; carigizli silinmez (tasarım); updated_at geri dönmez.
 - Birleştirme bulgusu: silinen F853E65C… BizimHesap carisi; 3 bhhareket kaydı (13.500 / 13.000 / 500) ve ayarlar/bhhareket bakiye listesi hâlâ ona işaret ediyor (bakiye 0). Kalan 029EB216… de BizimHesap kaynaklı, devir 0, 1 araç bağlı. BizimHesap'ta cari durduğu sürece bh-pull bu müşteriyi yeniden oluşturabilir (202'ye dönüş).
+
+## Canlı uygulama günlüğü — 020 (15.12.2026)
+
+Onay: kullanıcı, 10:06 (TR). Beklenen müşteri sayısı 201 (kullanıcı onaylı mükerrer silme nedeniyle).
+Ön kontrol (07:06:30 UTC): iz 88c3b2ee… ✅; devir izi f1eb069b… ✅; müşteri 201 ✅; müşteri tam iz 65c22092…; toplam devir 503.605,63; carigizli 0; kilit/aktif işlem 0; dosya sha256 00126350… = CI aab4153.
+Uygulama: 07:06:49 UTC, `apply_migration` 020_cari_devir_gizlilik, begin/commit, `set local lock_timeout = '5s'`; içteki birebir eşleşme denetimi geçti.
+Sonuç (07:07:02 UTC): iz 41d7d539df49cc8c7e835973aec91f0a ✅ (26/12/4); migration 24 (009–020 tamam); carigizli 201 / bfb9b5eeffc9fe2ceb8d35e0014ff56f ✅; taşınan devir izi f1eb069b… = kaynak ✅, toplam 503.605,63 = kaynak ✅, sıfır-dışı 34 = kaynak ✅; müşteride devir kalan 0 ✅; müşteri devirsiz iz 30e86d2d… = beklenen ✅; eşleşmeyen 0/0; yazılan carigizli 201 + musteriler 201; docs 14186; net kuyruğu 0; cron 0.
+Erişim (kimliğe bürünerek, salt okunur): yönetici carigizli 201 (toplam 503.605,63); kasiyer 0 (müşteri 201 görür, devirsiz); yetkisiz 0; anon 42501.
+
+### TAKİP KONUSU — silinen mükerrer müşteri (açık)
+- Silinen kayıt: F853E65C55DB4A43ABD128B0D7BAB09D ("RECEP TOPAL / 06 AR 7822 / HONDA JAZZ"), 15.12.2026 09:19:28 TR, kullanıcı onaylı birleştirme. Kalan kayıt: 029EB216… ("RECEP TOPAL", araç 06AR7822 bağlı, devir 0).
+- Silinen kimlik BizimHesap carisi. Hâlâ ona işaret edenler: bhhareket 441BCCC01233… (13.500), 8E5302CF9FF6… (13.000), 13998FACCF21… (500) ve ayarlar/bhhareket bakiye listesi (bakiye 0).
+- Risk: BizimHesap'ta cari durdukça bh-pull bu müşteriyi yeniden oluşturabilir (201 → 202). Karar ve BizimHesap'ta birleştirme kullanıcıda; programda değişiklik yapılmadı.

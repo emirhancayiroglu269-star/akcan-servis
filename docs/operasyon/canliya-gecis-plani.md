@@ -170,3 +170,12 @@ Actions run 49483408968 (head 4d361e8, push, 1. deneme) — iki iş de başarıl
 - Log taraması: bağlantı adresi/parola yok.
 - Canlı sonrası: veri değişmedi (son yazma 06:49:16), net ve cron.job_run_details ACL'leri DEĞİŞTİRİLMEDİ. Yedek rolünün 2 bağlantısı Supavisor havuzunda boşta (DISCARD ALL, açık işlem yok).
 Not: entegrasyon/tek-hat'taki scripts/yedek kopyalarına bu üç değişiklik henüz taşınmadı (main merge öncesi eşitlenmeli).
+
+## Canlı uygulama günlüğü — 017 (15.12.2026)
+
+Onay: kullanıcı, 09:59 (TR). Kapsam yalnız 017.
+Ön kontrol (06:59:28 UTC): iz 30828d01… (25/11/4), son migration 016; UID/rol 2/2 (feabf446 yonetici, cd49cd84 kasiyer; her biri tek Auth hesabı; kullanıcı listesiyle uyumlu); maliyet 5297, stokta alış 0; dosya sha256 064dcf40… = CI aab4153; bekleyen kilit 0, docs kilidi 0, aktif/uzun işlem 0; cron aktif 0.
+Uygulama: 06:59:43 UTC, `apply_migration` 017_stok_tuketim_yonetici_only, begin/commit içinde, `set local lock_timeout = '5s'`.
+Sonuç (06:59:44 UTC): iz 9c0ab265d2070a4ddb02bda7a4fedd9e ✅ (25/11/4); migration 21; private.akcan_stok_tuketim ACL {postgres, authenticated, service_role}; veri değişmedi (docs 13985, son yazma 06:49:16).
+Davranış testi (salt okunur işlem, kimliğe bürünerek): yönetici → rapor açıldı (335 satır); kasiyer → 42501 Yetkisiz; rol kaydı olmayan UID → 42501; anon → 42501.
+Geri dönüş: 017'nin ayrı betiği yok (tasarım gereği; 016_geri private fonksiyonu kaldırır). Yalnız 017'yi geri almak gerekirse 016'daki private.akcan_stok_tuketim tanımı yeniden uygulanır (ayrı onayla).

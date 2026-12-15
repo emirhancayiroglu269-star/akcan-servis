@@ -44,6 +44,11 @@ if pg_restore -l "$D/veritabani.dump" | grep -q 'akcan_gizli'; then echo "HATA: 
 [ "$(head -1 "$D/auth_kullanicilar.csv" | tr -d '\r')" = "id,email,email_confirmed_at,deleted_at,is_sso_user" ] \
   || { echo "HATA: auth eşlemesinde izin verilmeyen alan var"; exit 1; }
 echo "icerik_guvenligi=OK (akcan_gizli yok; auth: 5 alan)"
+# 4b) UID rol tablosu (016) yedekte olmalı: tablo tanımı ve verisi
+pg_restore -l "$D/veritabani.dump" | grep -Eq 'TABLE private akcan_user_roles' || { echo "HATA: yedekte private.akcan_user_roles tablosu yok"; exit 1; }
+pg_restore -l "$D/veritabani.dump" | grep -Eq 'TABLE DATA private akcan_user_roles' || { echo "HATA: yedekte private.akcan_user_roles verisi yok"; exit 1; }
+grep -q '^tablo:private.akcan_user_roles' "$D/manifest.tsv" || { echo "HATA: manifestte private.akcan_user_roles yok"; exit 1; }
+echo "rol_tablosu=OK (private.akcan_user_roles tanım + veri yedekte; kaynak kayıt: $(grep '^tablo:private.akcan_user_roles' "$D/manifest.tsv" | cut -f2))"
 
 # 5) Sürümler: yedek pg_dump 17 ile alınmış olmalı; hedef sunucu PostgreSQL 17 olmalı (CI'da zorunlu)
 SUNUCU_SURUM="$("${PSQL[@]}" -d postgres -At -c 'show server_version_num')"

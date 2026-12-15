@@ -141,3 +141,12 @@ Yöntem: her dosya `apply_migration` ile ayrı migration; başına `set lock_tim
 Son durum (06:46:16 UTC): migration kaydı 19; docs 13969, müşteri 201, stok 5292, maliyet 5281 (önceyle aynı); son yazma 06:30:06 (değişmedi); cron aktif 0; kilit bekleyen 0. Hata, kilit zaman aşımı, beklenmeyen nesne yok.
 Geri dönüş (gerekirse, ayrı onayla): geri_donus/015→009 ters sırayla; iz 6323e5f7… olmalı; migration kayıtlarının silinmesi ayrı canlı yazmadır.
 Sıradaki: 016 — ayrı onay bekleniyor.
+
+## Canlı uygulama günlüğü — 016 (15.12.2026)
+
+Onay: kullanıcı, 09:47 (TR). Kapsam yalnız 016.
+Ön kontrol (06:47:54 UTC, salt okunur): UID/rol 2/2 (akc*** → yonetici feabf446, emi*** → kasiyer cd49cd84; her biri tek Auth UID; yinelenen 0); şema izi 99bb6fe0…; maliyet ÖNCE 5281 / 218343bf6bec33698c910527e44343f3; BEKLENEN 5297 / 0fa648e459f60e6a6c0582e2ee001c4a; 176 kart: 154 aynı, 6 farklı, 16 maliyet kaydı yok (6 kartta alış 0); kalemde alış olan belge 0.
+Ek kontrol: bh_push_tetikle stok güncellemesinde yalnız kaynak≠BizimHesap için istek atar; alışlı 176 kartın 176'sı BizimHesap kaynaklı → dış istek yok; net kuyruğu 0.
+Uygulama: 06:49:16 UTC, `apply_migration` 016_uid_role_authorization (dosyanın kendi begin/commit'i ile tek işlem; begin sonrası `set local lock_timeout = '5s'`).
+Sonuç (06:49:30 UTC): şema izi 30828d017f09cb8c0d59636f22eb7d75 (25 fn / 11 tg / 4 pol) ✅; private.akcan_user_roles 2 kayıt (feabf446 yonetici, cd49cd84 kasiyer) ✅; kullanıcı listesine uid eklendi ✅; maliyet 5297 / 0fa648e459f60e6a6c0582e2ee001c4a = BEKLENEN ✅; stokta kalan alış 0 ✅; kalemde alış 0 ✅; fiş maliyet kaydı 5 (değişmedi); docs 13985 (+16 yeni maliyet), müşteri 201, stok 5292; yazılan: ayarlar 1, maliyet 176, stok 176; net kuyruğu 0; cron aktif 0; kilit 0. Migration kaydı 20.
+Bekleyen (ayrı onay): supabase/yonetim/yedek_okuyucu_yetki_yenile.sql (yedek rolünün private şema/yeni tablo okuma yetkisi); 017–020.

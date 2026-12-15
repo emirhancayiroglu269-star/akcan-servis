@@ -121,3 +121,23 @@ Bakım penceresinde her kritik aşamadan önce sonuç bildirilir ve onay bekleni
 
 Doğrulama (09:22, salt okunur): 2/2 kayıt tek bir doğrulanmış Auth hesabına eşleşiyor (UID önekleri feabf446…, cd49cd84…), yinelenen e-posta 0, liste son güncelleme 14.12 21:41 UTC.
 **016'dan hemen önce bu kontrol tekrarlanır; sonuç 2/2 değilse veya roller farklıysa işlem durur ve kullanıcıya sorulur.**
+
+## Canlı uygulama günlüğü — 009–015 (15.12.2026, bakım penceresi)
+
+Onay: kullanıcı, 09:41 (TR). Kapsam yalnız 009–015; 016–020, Edge Function, main merge, site yayını ve cron açma kapsam dışı.
+Yöntem: her dosya `apply_migration` ile ayrı migration; başına `set lock_timeout = '5s';` eklendi, gövde `entegrasyon/tek-hat` @ 6c7c142 ile birebir. Her adımdan sonra salt okunur şema izi ölçüldü.
+
+| Saat (UTC) | Adım | Migration kaydı | Şema izi | Nesneler | Sonuç |
+|---|---|---|---|---|---|
+| 06:41:31 | Ön kontrol | 12 kayıt | 6323e5f772317b6da38696a600fdd9be | 9 fn / 3 tg / 4 pol | ✅ beklenen |
+| 06:41:41 | 009_guvenlik_yonetici | 20261215064141 | e04d1f2f52c449ec242e8ab1c57e7953 | 9 / 3 / 4 | ✅ (kullanıcı listesi değişmedi, 2 kayıt) |
+| 06:42:14 | 010_bh_kilit | 20261215064214 | 6fd007bb0b377adf69b9eeecd08ddefe | 12 / 4 / 4 | ✅ |
+| 06:42:46 | 011_bh_yetki | 20261215064246 | 2a37d54bd2162d67c87f158de3be76a8 | 13 / 5 / 4 | ✅ |
+| 06:44:11 | 012_tahsilat_yetki | 20261215064411 | 339c2b4633d0c9139175638bc2b25fd7 | 15 / 6 / 4 | ✅ |
+| 06:44:37 | 013_belge_kimlik_koruma | 20261215064437 | 097472a5c2084160e7520a245c3490d0 | 16 / 7 / 4 | ✅ (öncesinde data.id≠id: 0) |
+| 06:45:23 | 014_bh_belirsiz | 20261215064523 | ce5e578e685e47fe38a157ff97de661f | 17 / 8 / 4 | ✅ |
+| 06:45:53 | 015_bh_ekleme_koruma | 20261215064553 | 99bb6fe0480034f82ab358d9f9684c77 | 18 / 9 / 4 | ✅ |
+
+Son durum (06:46:16 UTC): migration kaydı 19; docs 13969, müşteri 201, stok 5292, maliyet 5281 (önceyle aynı); son yazma 06:30:06 (değişmedi); cron aktif 0; kilit bekleyen 0. Hata, kilit zaman aşımı, beklenmeyen nesne yok.
+Geri dönüş (gerekirse, ayrı onayla): geri_donus/015→009 ters sırayla; iz 6323e5f7… olmalı; migration kayıtlarının silinmesi ayrı canlı yazmadır.
+Sıradaki: 016 — ayrı onay bekleniyor.

@@ -215,7 +215,7 @@ Sonuç (07:07:02 UTC): iz 41d7d539df49cc8c7e835973aec91f0a ✅ (26/12/4); migrat
 Erişim (kimliğe bürünerek, salt okunur): yönetici carigizli 201 (toplam 503.605,63); kasiyer 0 (müşteri 201 görür, devirsiz); yetkisiz 0; anon 42501.
 
 ### TAKİP KONUSU — silinen mükerrer müşteri (açık)
-- Silinen kayıt: F853E65C55DB4A43ABD128B0D7BAB09D ("[MUSTERI BILGISI KALDIRILDI]"), 15.12.2026 09:19:28 TR, kullanıcı onaylı birleştirme. Kalan kayıt: 029EB216… ("[MUSTERI ADI KALDIRILDI]", araç [PLAKA KALDIRILDI] bağlı, devir 0).
+- Silinen kayıt: F853E65C55DB4A43ABD128B0D7BAB09D (mükerrer müşteri kaydı; kişisel bilgiler gizlilik nedeniyle bu belgeden çıkarıldı), 15.12.2026 09:19:28 TR, kullanıcı onaylı birleştirme. Kalan kayıt: 029EB216… (aynı müşteri; aracı bu kayda bağlı, devir 0).
 - Silinen kimlik BizimHesap carisi. Hâlâ ona işaret edenler: bhhareket 441BCCC01233… (13.500), 8E5302CF9FF6… (13.000), 13998FACCF21… (500) ve ayarlar/bhhareket bakiye listesi (bakiye 0).
 - Risk: BizimHesap'ta cari durdukça bh-pull bu müşteriyi yeniden oluşturabilir (201 → 202). Karar ve BizimHesap'ta birleştirme kullanıcıda; programda değişiklik yapılmadı.
 

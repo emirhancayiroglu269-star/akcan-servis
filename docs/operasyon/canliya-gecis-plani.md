@@ -218,3 +218,18 @@ Erişim (kimliğe bürünerek, salt okunur): yönetici carigizli 201 (toplam 503
 - Silinen kayıt: F853E65C55DB4A43ABD128B0D7BAB09D ("[MUSTERI BILGISI KALDIRILDI]"), 15.12.2026 09:19:28 TR, kullanıcı onaylı birleştirme. Kalan kayıt: 029EB216… ("[MUSTERI ADI KALDIRILDI]", araç [PLAKA KALDIRILDI] bağlı, devir 0).
 - Silinen kimlik BizimHesap carisi. Hâlâ ona işaret edenler: bhhareket 441BCCC01233… (13.500), 8E5302CF9FF6… (13.000), 13998FACCF21… (500) ve ayarlar/bhhareket bakiye listesi (bakiye 0).
 - Risk: BizimHesap'ta cari durdukça bh-pull bu müşteriyi yeniden oluşturabilir (201 → 202). Karar ve BizimHesap'ta birleştirme kullanıcıda; programda değişiklik yapılmadı.
+
+## Edge Function dağıtım öncesi inceleme (15.12.2026, salt okunur; DAĞITIM YAPILMADI)
+
+Onay: kullanıcı, 10:08 (TR).
+Canlı (list_edge_functions, ~07:09 UTC) — 09:15 yedeğiyle aynı sürüm ve ezbr_sha256:
+- bh-pull v8, verify_jwt=false, ezbr 25ac864e… (= main 9372ce2; yedek: canli-fonksiyon-yedek/bh-pull/)
+- bh-push v6, verify_jwt=false, ezbr 73cd6203… (yedek: canli-fonksiyon-yedek/bh-push/index.ts, paketlenmiş tek dosya)
+- kullanici-yonet v1, verify_jwt=true, ezbr ce4a739c… (yeniden çekildi, yedekle aynı)
+Yeni (entegrasyon/tek-hat): config.toml verify_jwt aynı (false/false/true). main..entegrasyon farkında yalnız bu üç fonksiyon değişiyor (_shared/bh.ts değişmiyor; bh-hareket main'de zaten güncel).
+- bh-pull: 2 fark — (1) faturalı işareti tam belge yazımı yerine akcan_bh_yama ile (010; yalnız bhFaturali); (2) müşteri karşılaştırmasında carigizli.devir geri birleştirilir → değişmeyen müşteri yazılmaz. Alış fiyatı için aynı birleştirme (maliyet) v8'de de var. Eski v8 020 sonrası her çalışmada 201 müşteriyi yeniden yazar.
+- bh-push: tam belge putDoc yerine akcan_bh_kilit_al (atomik, 150 sn) + akcan_bh_yama (yalnız BH alanları, sürüm denetimli); niyet kaydı (bhYarim), belirsiz işlemler (bhBelirsiz, 014), faturalaşma kontrolü; devir/alis okumuyor.
+- kullanici-yonet: e-posta listesi yerine auth UID + akcan_yonetici_rol_guncelle (service_role, advisory kilit, son yönetici koruması); davet e-postası + zorunlu ilk şifre; çıkarmada Auth hesabı silinmez; liste UID'siz ise 409 ile durur.
+Canlı uyum: akcan_bh_yama/kilit_al/rol_guncelle yalnız service_role; iki hesapta ilk şifre bayrağı yok, e-posta doğrulanmış; rolü olmayan Auth hesabı 0; kullanıcı listesinde iki kayıtta da uid var.
+Mükerrer: son bh-pull (06:30 UTC) BizimHesap'tan 200 müşteri aldı; F853… silindikten sonraki çalışmalar 0 müşteri yazdı → cari BizimHesap listesinde görünmüyor, yeniden oluşturma riski düşük (takip konusu açık kalır).
+Not: guncelleme.yml, SUPABASE_ACCESS_TOKEN varsa main'e merge'de bu üç fonksiyonu otomatik dağıtır (aynı kod; zararsız ama sürüm artar).

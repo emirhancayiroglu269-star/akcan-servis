@@ -6,7 +6,7 @@
 
 ## 1. Kullanıcı tarafından verilen karar
 
-Kullanıcı, [KISI ADI KALDIRILDI] adına kayıtlı ROLE-002 hesabının ilk yönetici olarak seçilmesini istemedi. Diğer hesap ROLE-001 ilk yönetici adayı olarak belirlendi.
+Kullanıcı, ROLE-002 hesabının (kişi adı gizlilik nedeniyle bu belgeden çıkarıldı) ilk yönetici olarak seçilmesini istemedi. Diğer hesap ROLE-001 ilk yönetici adayı olarak belirlendi.
 
 ## 2. Adayların hedef durumu
 

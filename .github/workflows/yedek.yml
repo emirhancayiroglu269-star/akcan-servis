@@ -53,8 +53,9 @@ jobs:
         env:
           KAYNAK_DB_URL: ${{ secrets.AKCAN_YEDEK_DB_URL }}
         run: |
-          psql "$KAYNAK_DB_URL" -X -At -v ON_ERROR_STOP=1 -c "select 'kullanici='||current_user, 'salt_okunur='||current_setting('transaction_read_only'), 'surum='||current_setting('server_version'), 'docs_yazabilir='||has_table_privilege('public.docs','UPDATE'), 'gizli_okuyabilir='||has_table_privilege('public.akcan_gizli','SELECT')" | tr '|' '\n'
-          psql "$KAYNAK_DB_URL" -X -At -v ON_ERROR_STOP=1 -c "select case when current_setting('transaction_read_only')='on' and not has_table_privilege('public.docs','UPDATE') and not has_table_privilege('public.akcan_gizli','SELECT') then 'ON KONTROL TAMAM' else 'HATALI ROL' end" | tee /tmp/ok
+          psql "$KAYNAK_DB_URL" -X -At -v ON_ERROR_STOP=1 -c "select 'kullanici='||current_user, 'salt_okunur='||current_setting('transaction_read_only'), 'surum='||current_setting('server_version'), 'docs_yazabilir='||has_table_privilege('public.docs','UPDATE'), 'gizli_okuyabilir='||has_table_privilege('public.akcan_gizli','SELECT'), 'rol_tablosu_okuyabilir='||coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'SELECT'),false), 'rol_tablosu_yazabilir='||coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'INSERT,UPDATE,DELETE,TRUNCATE'),false)" | tr '|' '\n'
+          # 016 sonrası UID rol tablosu (private.akcan_user_roles) yedeğe girmek zorunda: okunabilmeli, yazılamamalı
+          psql "$KAYNAK_DB_URL" -X -At -v ON_ERROR_STOP=1 -c "select case when current_setting('transaction_read_only')='on' and not has_table_privilege('public.docs','UPDATE') and not has_table_privilege('public.akcan_gizli','SELECT') and coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'SELECT'),false) and not coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'INSERT,UPDATE,DELETE,TRUNCATE'),true) then 'ON KONTROL TAMAM' else 'HATALI ROL' end" | tee /tmp/ok
           grep -q 'ON KONTROL TAMAM' /tmp/ok
       - name: Gerçek bağlantı yetki testi (veri değiştirmez)
         env:

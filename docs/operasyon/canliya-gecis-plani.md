@@ -159,3 +159,14 @@ Test: SET ROLE yapılamadı (postgres'in bu role geçme yetkisi yok; işlem yazm
 - Okunabilen (uygulama verisi): public.docs, bh_ekstre, stok_son, stok_cikis, private.akcan_user_roles, supabase_migrations.schema_migrations, cron.job; fonksiyon: akcan_yedek.auth_kullanicilar.
 - Reddedilen: public.akcan_gizli (tüm yetkiler false), auth.users doğrudan, vault.secrets, public/private tablolarına INSERT/UPDATE/DELETE/TRUNCATE, hiçbir şemada CREATE, veritabanında CREATE.
 BULGU (önceden var, bugünkü değişiklikten bağımsız; Supabase eklenti varsayılanı, sahibi supabase_admin): PUBLIC'e verilmiş yetkiler nedeniyle rol (ve anon/authenticated) net.http_request_queue/_http_response'a yazabilir ve net.http_post çalıştırabilir; cron.job_run_details'ten silebilir (BYPASSRLS ile tüm satırlar). postgres bu PUBLIC yetkilerini geri alamaz (net için grant option yok). Oturum varsayılanı salt okunur ama rol bunu kapatabilir. Risk yalnızca AKCAN_YEDEK_DB_URL sızarsa doğar; akcan_gizli/vault okunamadığı için Edge Function sırrı ele geçirilemez. Karar kullanıcıda.
+
+## Yedek rolü gerçek bağlantı testi + taze şifreli yedek (15.12.2026, 016 sonrası)
+
+Onay: kullanıcı, 09:53 (TR). yedek/harici-sifreli-yedek dalına commit 4d361e8 (yalnız okuyan/denetleyen eklemeler): scripts/yedek/yetki_testi.sh (yeni; yazma denemeleri `where false` + ROLLBACK, TRUNCATE yalnız has_table_privilege ile), manifest.sql'e `tablo:private.akcan_user_roles`, dogrula.sh'e rol tablosu tanım+veri zorunluluğu, yedek.yml'e yetki testi adımı. Yerel PG17'de denendi; kasıtlı UPDATE yetkisi verilince test BAŞARISIZ verdi (olumsuz kontrol).
+Actions run 49483408968 (head 4d361e8, push, 1. deneme) — iki iş de başarılı (06:55:40–06:57:19 UTC).
+- Ön kontrol (gerçek AKCAN_YEDEK_DB_URL): kullanici=akcan_yedek_okuyucu, salt_okunur=on, PG 17.12, docs_yazabilir=false, gizli_okuyabilir=false → ON KONTROL TAMAM.
+- Yetki testi: okuma docs 13985, private.akcan_user_roles 2, migrations 20, auth_kullanicilar 2; varsayılan oturumda yazma 25006; docs ve rol tablosuna ekle/güncelle/sil, public/private'ta tablo oluşturma, akcan_gizli, auth.users, vault.secrets → 42501; TRUNCATE/REFERENCES/TRIGGER hepsi false → YETKI TESTI TAMAM.
+- Yedek: akcan-yedek-2026-12-15_09-56.tar.gz.gpg, şifreli sha256 6ee5b4e6033d1261bfcf76d703b6b7310f614b077160d4613fb36d22c2173055, dump_sha256 f0815282…; AES-256 OK; şifre çözme OK; akcan_gizli yok; auth 5 alan; rol_tablosu=OK (tanım + veri, 2 kayıt); pg_dump 17.12 → PostgreSQL 17.12; GERİ YÜKLEME BAŞARILI: 18 manifest satırı birebir (maliyet 5297, müşteri 201, stok 5292). Artifact 16851559850 (1.399.241 B, son 2027-03-15).
+- Log taraması: bağlantı adresi/parola yok.
+- Canlı sonrası: veri değişmedi (son yazma 06:49:16), net ve cron.job_run_details ACL'leri DEĞİŞTİRİLMEDİ. Yedek rolünün 2 bağlantısı Supavisor havuzunda boşta (DISCARD ALL, açık işlem yok).
+Not: entegrasyon/tek-hat'taki scripts/yedek kopyalarına bu üç değişiklik henüz taşınmadı (main merge öncesi eşitlenmeli).

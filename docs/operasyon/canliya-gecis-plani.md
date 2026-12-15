@@ -241,3 +241,10 @@ Onay: kullanıcı, 10:11 (TR). Sıra: bh-pull → bh-push → kullanici-yonet.
 bh-pull: 07:13:13 UTC dağıtıldı → v9, ACTIVE, verify_jwt=false, ezbr 24559d9a…; get_edge_function ile geri okunan iki dosya (bh-pull/index.ts, _shared/bh.ts) depodaki kodla aynı.
 DURMA NEDENİ: kimliksiz istek (401) testi yapılamadı — çalışma alanının ağı supabase.co'ya izin vermiyor (proxy 403); veritabanından pg_net ile GET denemesi otomatik güvenlik denetimince engellendi. Koşul gereği bh-push ve kullanici-yonet'e geçilmedi; geri dönüş yapılmadı.
 Durum: bh-pull v9 canlıda; bh-push v6 ve kullanici-yonet v1 değişmedi; cron kapalı olduğu için bh-pull çağrılmıyor.
+- 10:20 TR: kullanıcı tarayıcıdan kimliksiz GET ile bh-pull v9'u denedi → `{"error":"yetkisiz"}` (401) ✅. bh-pull v9 canlıda bırakıldı.
+
+### bh-push dağıtım öncesi kontrol (07:20 UTC, salt okunur; dağıtılmadı)
+- Canlı: bh-push v6, ezbr 73cd6203… (yedekle aynı), verify_jwt=false; bh-pull v9; kullanici-yonet v1.
+- Şema izi 41d7d539… ✅; akcan_bh_kilit_al ve akcan_bh_yama mevcut, yalnız service_role çalıştırabilir ✅.
+- İlk taramada işlenecek kayıt: 0 (stok, müşteri, iş emri, satış, alış, tedarikçi hepsi 0). bhKilit/bhYarim/bhUyari/bhHata/bhBelirsiz/bhYenidenGonder dolu kayıt 0; bhGuid'li belge 1, faturalı belge 2.
+- Cron 5/5 kapalı; net kuyruğu 0; son yazma 07:06:49 UTC (020).

@@ -1,0 +1,123 @@
+# HARİCİ YEDEK + GERİ YÜKLEME PROVASI
+# - Her gece 04:37 (TR) ve elle çalıştırılabilir. Canlıya YAZMAZ; yalnızca okur.
+# - Yedek AES-256 ile şifrelenir ve GitHub'da (Supabase dışında) 90 gün saklanır.
+#   Depo herkese açık olduğu için yedek ŞİFRESİZ asla yüklenmez.
+# - Her yedek aynı çalıştırmada boş bir PostgreSQL 17'ye geri yüklenip kaynakla birebir karşılaştırılır.
+#   Karşılaştırma başarısızsa iş kırmızı olur ve GitHub e-posta bildirimi gönderir.
+#
+# Gerekli depo secret'ları (Settings → Secrets and variables → Actions):
+#   AKCAN_YEDEK_DB_URL  Supabase "Session pooler" bağlantı adresi (IPv4). Salt okunur yedek
+#                       rolüyle (supabase/yonetim/yedek_okuyucu_rolu.sql) kullanılması önerilir.
+#   AKCAN_YEDEK_SIFRE   Uzun, rastgele şifreleme parolası. Kaybedilirse yedekler açılamaz:
+#                       ayrıca güvenli bir yerde (parola yöneticisi) saklayın.
+name: Yedek
+
+on:
+  schedule:
+    - cron: "37 1 * * *"   # 01:37 UTC = 04:37 İstanbul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: { group: yedek, cancel-in-progress: false }
+
+jobs:
+  yedek:
+    name: Yedek al (şifreli)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      dosya: ${{ steps.al.outputs.dosya }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret kontrolü (değerler yazdırılmaz)
+        env:
+          U: ${{ secrets.AKCAN_YEDEK_DB_URL }}
+          S: ${{ secrets.AKCAN_YEDEK_SIFRE }}
+        run: |
+          eksik=0
+          if [ -z "$U" ]; then echo "::error::EKSİK SECRET: AKCAN_YEDEK_DB_URL"; eksik=1; else echo "AKCAN_YEDEK_DB_URL: tanımlı"; fi
+          if [ -z "$S" ]; then echo "::error::EKSİK SECRET: AKCAN_YEDEK_SIFRE"; eksik=1;
+          elif [ ${#S} -lt 20 ]; then echo "::error::AKCAN_YEDEK_SIFRE 20 karakterden kısa"; eksik=1; else echo "AKCAN_YEDEK_SIFRE: tanımlı (${#S} karakter)"; fi
+          case "$U" in *akcan_yedek_okuyucu*) echo "Bağlantı kullanıcısı: akcan_yedek_okuyucu";; "") ;; *) echo "::error::AKCAN_YEDEK_DB_URL salt okunur yedek rolünü (akcan_yedek_okuyucu) kullanmıyor"; eksik=1;; esac
+          exit $eksik
+      - name: PostgreSQL 17 istemcisini kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Bağlantı ve yetki ön kontrolü (yalnız okur)
+        env:
+          KAYNAK_DB_URL: ${{ secrets.AKCAN_YEDEK_DB_URL }}
+        run: |
+          psql "$KAYNAK_DB_URL" -X -At -v ON_ERROR_STOP=1 -c "select 'kullanici='||current_user, 'salt_okunur='||current_setting('transaction_read_only'), 'surum='||current_setting('server_version'), 'docs_yazabilir='||has_table_privilege('public.docs','UPDATE'), 'gizli_okuyabilir='||has_table_privilege('public.akcan_gizli','SELECT'), 'rol_tablosu_okuyabilir='||coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'SELECT'),false), 'rol_tablosu_yazabilir='||coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'INSERT,UPDATE,DELETE,TRUNCATE'),false)" | tr '|' '\n'
+          # 016 sonrası UID rol tablosu (private.akcan_user_roles) yedeğe girmek zorunda: okunabilmeli, yazılamamalı
+          psql "$KAYNAK_DB_URL" -X -At -v ON_ERROR_STOP=1 -c "select case when current_setting('transaction_read_only')='on' and not has_table_privilege('public.docs','UPDATE') and not has_table_privilege('public.akcan_gizli','SELECT') and coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'SELECT'),false) and not coalesce(has_table_privilege(to_regclass('private.akcan_user_roles'),'INSERT,UPDATE,DELETE,TRUNCATE'),true) then 'ON KONTROL TAMAM' else 'HATALI ROL' end" | tee /tmp/ok
+          grep -q 'ON KONTROL TAMAM' /tmp/ok
+      - name: Gerçek bağlantı yetki testi (veri değiştirmez)
+        env:
+          KAYNAK_DB_URL: ${{ secrets.AKCAN_YEDEK_DB_URL }}
+        run: bash scripts/yedek/yetki_testi.sh
+      - name: Yedek al
+        id: al
+        env:
+          KAYNAK_DB_URL: ${{ secrets.AKCAN_YEDEK_DB_URL }}
+          YEDEK_SIFRE: ${{ secrets.AKCAN_YEDEK_SIFRE }}
+        run: |
+          bash scripts/yedek/al.sh cikti
+          n=$(ls cikti/*.gpg | wc -l); [ "$n" = "1" ] || { echo "::error::cikti/ içinde $n şifreli dosya var (1 bekleniyordu)"; exit 1; }
+          echo "dosya=$(basename cikti/*.gpg)" >> "$GITHUB_OUTPUT"
+          echo "Yüklenecek artifact içeriği:"; ls -la cikti/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: akcan-yedek
+          path: cikti/
+          retention-days: 90
+          if-no-files-found: error
+
+  dogrula:
+    name: Geri yükleme provası (PostgreSQL 17)
+    needs: yedek
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: akcan-yedek, path: cikti }
+      - name: PostgreSQL 17 istemcisini kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Geri yükle ve karşılaştır
+        env:
+          YEDEK_SIFRE: ${{ secrets.AKCAN_YEDEK_SIFRE }}
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          BEKLENEN: ${{ needs.yedek.outputs.dosya }}
+          SURUM_17_ZORUNLU: "1"
+        run: |
+          echo "İndirilen artifact içeriği:"; find cikti -maxdepth 2 -type f -printf '%p %s bayt\n'
+          # Dosya adı önceki işten gelir; gelmezse indirilen klasördeki tek .gpg dosyası kullanılır.
+          DOSYA="cikti/$BEKLENEN"
+          if [ -z "$BEKLENEN" ] || [ ! -f "$DOSYA" ]; then
+            n=$(find cikti -maxdepth 2 -name '*.tar.gz.gpg' | wc -l)
+            [ "$n" = "1" ] || { echo "::error::İndirilen artifact'te $n şifreli yedek var (1 bekleniyordu)"; exit 1; }
+            DOSYA="$(find cikti -maxdepth 2 -name '*.tar.gz.gpg')"
+          fi
+          echo "Doğrulanan dosya: $DOSYA"
+          bash scripts/yedek/dogrula.sh "$DOSYA"

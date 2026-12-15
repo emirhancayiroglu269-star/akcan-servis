@@ -1,6 +1,12 @@
 {
   "name": "akcan-servis",
   "private": true,
-  "scripts": { "test": "node tests/run.js" },
-  "devDependencies": { "jsdom": "^24.0.0" }
+  "scripts": {
+    "test": "node tests/run.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "esbuild": "^0.24.2",
+    "jsdom": "^24.0.0"
+  }
 }

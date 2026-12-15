@@ -983,7 +983,7 @@ function kullaniciHTML(){
     <label class="f">Rol<select id="k-rol" data-u="kRol">${["usta","kasiyer","yonetici"].map(r=>`<option value="${r}"${(UI.kRol||"usta")===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></label>
   </div>
   <div class="toolbar" style="margin-top:8px"><button class="btn pri" data-act="kulEkle">Kullanıcıyı ekle</button></div>
-  <p class="muted" style="font-size:13px;margin:6px 0 0"><b>Usta:</b> iş emirleri, araçlar, müşteriler, stok. <b>Kasiyer:</b> bunlara ek hızlı satış, tahsilat ve gün sonu kasa. İkisi de alış fiyatı, kâr, raporlar ve müşteri bakiyelerini görmez; silme ve iptal yapamaz. Kullanıcıya davet e-postası gönderilir; e-posta doğrulamasını tamamlayıp kendi şifresini belirleyerek giriş yapar.</p>
+  <p class="muted" style="font-size:13px;margin:6px 0 0"><b>Usta:</b> iş emirleri, araçlar, müşteriler, stok. <b>Kasiyer:</b> bunlara ek hızlı satış ve tahsilat. Gün sonu kasa kapanışı, kasa ve banka bakiyeleri yalnız yöneticidedir. İkisi de alış fiyatı, kâr, raporlar, stok tüketim/sipariş önerisi ve müşteri bakiyelerini görmez; silme ve iptal yapamaz. Kullanıcıya davet e-postası gönderilir; e-posta doğrulamasını tamamlayıp kendi şifresini belirleyerek giriş yapar.</p>
   </div>`;
 }
 async function kulIslem(govde){

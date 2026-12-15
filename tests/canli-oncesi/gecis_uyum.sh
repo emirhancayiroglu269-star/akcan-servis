@@ -37,8 +37,8 @@ echo "== Canlı hacminde sentetik veri"
 q <<'SQL'
 set session_replication_role = replica;
 insert into auth.users(id,email,email_confirmed_at) values
- ('feabf446-3197-4f5e-a7c6-0638f1fc71a9','yonetici@ornek.test',now()),
- ('cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0','kasiyer@ornek.test',now()),
+ ('aaaaaaaa-0000-4000-8000-000000000001','yonetici@ornek.test',now()),
+ ('bbbbbbbb-0000-4000-8000-000000000002','kasiyer@ornek.test',now()),
  ('44444444-4444-4444-8444-444444444444','yeni-usta@ornek.test',now());
 insert into docs(col,id,data) values ('ayarlar','kullanicilar','{"id":"kullanicilar","liste":[{"eposta":"yonetici@ornek.test","ad":"Y","rol":"yonetici"},{"eposta":"kasiyer@ornek.test","ad":"K","rol":"kasiyer"}]}')
  on conflict (col,id) do update set data=excluded.data;
@@ -87,7 +87,7 @@ q <<'SQL'
 \o /dev/null
 -- (a) Eski site, yönetici: akcan_rol, tüketim raporu, izleme başlangıcı, tüm veriyi okuma
 set role authenticated;
-select set_config('request.jwt.claims','{"role":"authenticated","sub":"feabf446-3197-4f5e-a7c6-0638f1fc71a9","email":"yonetici@ornek.test"}',false), set_config('request.jwt.claim.sub','feabf446-3197-4f5e-a7c6-0638f1fc71a9',false);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"aaaaaaaa-0000-4000-8000-000000000001","email":"yonetici@ornek.test"}',false), set_config('request.jwt.claim.sub','aaaaaaaa-0000-4000-8000-000000000001',false);
 do $$ declare r text; n int; begin
   r := public.akcan_rol(); if r <> 'yonetici' then raise exception 'HATA: eski site yönetici rolü %', r; end if;
   select count(*) into n from public.akcan_stok_tuketim(30);
@@ -144,7 +144,7 @@ end $$;
 reset role;
 -- (f) Eski site, kasiyer: satış ekler, stok miktarını düşürür, maliyet/devir/bakiye/gün sonu göremez
 set role authenticated;
-select set_config('request.jwt.claims','{"role":"authenticated","sub":"cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0","email":"kasiyer@ornek.test"}',false), set_config('request.jwt.claim.sub','cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0',false);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"bbbbbbbb-0000-4000-8000-000000000002","email":"kasiyer@ornek.test"}',false), set_config('request.jwt.claim.sub','bbbbbbbb-0000-4000-8000-000000000002',false);
 create temp table _once as select (data#>>'{miktar,Sultanbeyli}')::int m from docs where col='stok' and id='S7';
 grant select on _once to authenticated;
 insert into docs(col,id,data) values ('satislar','SATK','{"id":"SATK","no":"STS-K","kalemler":[{"stokId":"S7","adet":1,"fiyat":14}],"iptal":false,"tahsilatlar":[{"t":1,"tutar":14,"yontem":"Nakit"}]}');

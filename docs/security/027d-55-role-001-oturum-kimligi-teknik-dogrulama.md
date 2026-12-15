@@ -1,5 +1,7 @@
 # 027d-55 – ROLE-001 açık oturum kimliği teknik doğrulama kontrolü
 
+> **15.12.2026 güncellemesi:** Bu belgede anlatılan ilk sürüm, iki hesabın e-postasını ve tam UID'sini `index.html` içinde sabit olarak tutuyordu. Site herkese açık olduğu için bu liste kaldırıldı. Kontrol artık (1) `sb.auth.getUser()` ile oturumu sunucuda doğrular, (2) rolü sunucudaki UID → rol kaydından (`akcan_rol`, `private.akcan_user_roles`) okur, (3) sonucu kullanıcı listesindeki UID kaydıyla karşılaştırır ve UID'nin yalnız ilk 8 karakterini gösterir. Yetkilendirme zaten sunucuda UID ile yapılır; bu kontrol yalnız tanılama aracıdır. Testler: `tests/auth-identity.test.js`, `tests/t48-oturum-kimlik.test.js`.
+
 **Tarih:** 2026-12-09  
 **Durum:** Kod geliştirme dalına uygulandı; canlı uygulama doğrulaması ve deploy bekliyor.  
 **Dal:** `docs/akcan-guvenlik-durum-027d`
@@ -11,8 +13,8 @@ ROLE-001 hesabının sahibi, AKCAN uygulamasında kendi hesabıyla giriş yaptı
 ## 2. Salt-okunur Auth envanteri
 
 Canlı Supabase Auth envanterinde ROLE-001 ile eşleştirilmiş hesap için:
-- E-posta: `akcangroupotomotiv@gmail.com`
-- Auth UID: `feabf446-3197-4f5e-a7c6-0638f1fc71a9`
+- E-posta: şirket e-posta hesabı (adres bu belgeden çıkarıldı)
+- Auth UID: `feabf446…` (kısaltıldı; tam değer yalnız Supabase Auth ve `private.akcan_user_roles` içinde)
 - E-posta doğrulaması mevcut.
 - Son giriş kaydı 2026-12-09.
 - Ban/silme kaydı yok.

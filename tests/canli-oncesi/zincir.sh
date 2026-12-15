@@ -27,8 +27,8 @@ echo "== 3) Sentetik canlı-benzeri veri"
 q <<'SQL'
 set session_replication_role = replica;  -- yükleme sırasında tetikleyiciler çalışmasın
 insert into auth.users(id,email,email_confirmed_at) values
- ('feabf446-3197-4f5e-a7c6-0638f1fc71a9','yonetici1@ornek.test',now()),
- ('cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0','yonetici2@ornek.test',now()),
+ ('aaaaaaaa-0000-4000-8000-000000000001','yonetici1@ornek.test',now()),
+ ('bbbbbbbb-0000-4000-8000-000000000002','yonetici2@ornek.test',now()),
  ('44444444-4444-4444-8444-444444444444','usta@ornek.test',now()),
  ('55555555-5555-4555-8555-555555555555','kasiyer@ornek.test',now());
 insert into public.docs(col,id,data) values
@@ -158,8 +158,8 @@ reset role;
 
 -- yönetici
 set role authenticated;
-select set_config('request.jwt.claims','{"role":"authenticated","sub":"feabf446-3197-4f5e-a7c6-0638f1fc71a9"}',false),
-       set_config('request.jwt.claim.sub','feabf446-3197-4f5e-a7c6-0638f1fc71a9',false);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"aaaaaaaa-0000-4000-8000-000000000001"}',false),
+       set_config('request.jwt.claim.sub','aaaaaaaa-0000-4000-8000-000000000001',false);
 do $$ declare n int; begin
   if public.akcan_rol() <> 'yonetici' then raise exception 'HATA: yönetici rolü çözülmedi'; end if;
   select count(*) into n from docs where col='maliyet'; if n < 160 then raise exception 'HATA: yönetici maliyetleri göremiyor'; end if;
@@ -221,7 +221,7 @@ end $$;
 reset role;
 -- yönetici: okur ve değiştirir
 set role authenticated;
-select set_config('request.jwt.claims','{"role":"authenticated","sub":"feabf446-3197-4f5e-a7c6-0638f1fc71a9"}',false), set_config('request.jwt.claim.sub','feabf446-3197-4f5e-a7c6-0638f1fc71a9',false);
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"aaaaaaaa-0000-4000-8000-000000000001"}',false), set_config('request.jwt.claim.sub','aaaaaaaa-0000-4000-8000-000000000001',false);
 do $$ declare n int; begin
   select count(*) into n from docs where col='carigizli'; if n<3 then raise exception 'HATA: yönetici carigizli göremiyor (%)', n; end if;
   update docs set data = data || '{"devir":300}'::jsonb where col='musteriler' and id='M2';

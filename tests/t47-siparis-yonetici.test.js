@@ -43,6 +43,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   sifirla(); cagri = 0; hataVer = false; A.stokF({ v: "Sipariş" }); await sleep(800);
   ok("yönetici + başarılı yanıt: 1 istek, hata yok", cagri === 1 && !T.TUK.hata, cagri);
 
+  // Kullanıcı ekranındaki rol açıklaması gerçek yetkilerle tutarlı olmalı (019: kasa kapanışı yalnız yönetici)
+  const kasiyerGorunum = (html.match(/kasiyer:\[([^\]]*)\]/) || [])[1] || "";
+  const aciklama = (html.match(/<b>Kasiyer:<\/b>([^<]*)/) || [])[1] || "";
+  ok("rol görünümünde kasiyere kasa ekranı yok", !/"kasa"/.test(kasiyerGorunum), kasiyerGorunum);
+  ok("kullanıcı ekranı açıklaması kasiyere gün sonu kasa yetkisi yazmıyor", aciklama && !/tahsilat ve gün sonu kasa/.test(aciklama) && /yalnız yönetici/.test(aciklama), aciklama.slice(0, 120));
   ok("sayfa hatası yok", errs.length === 0, errs.join(" | "));
   console.log(sonuc.join("\n"));
   if (hata) { console.log("FAIL " + hata); process.exit(1); }

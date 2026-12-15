@@ -6,13 +6,13 @@
 
 ## Kullanıcı kararı
 
-Kullanıcı, Emine ÇAYIROĞLU adına kayıtlı hesabın ilk yönetici olarak seçilmemesini; diğer hesabın ilk yönetici adayı olmasını belirtti.
+Kullanıcı, belirli bir kişiye ait hesabın (kişi adı gizlilik nedeniyle bu belgeden çıkarıldı) ilk yönetici olarak seçilmemesini; diğer hesabın ilk yönetici adayı olmasını belirtti.
 
 Önceki salt-okunur envanterde bu diğer hesap:
 - Eski rol referansı: `ROLE-002`
 - Anonim Auth referansı: `AUTH-ec2f516170`
 - Eski rol: `yonetici`
-- Envanterde görünen eski kayıt adı: `Emirhan Çayıroğlu`
+- Envanterde görünen eski kayıt adı: (gizlilik nedeniyle çıkarıldı)
 
 Buna göre `ROLE-002 / AUTH-ec2f516170` ilk yönetici kurulumu için **seçilmiş aday** olarak işaretlenmiştir. `ROLE-001` ilk yönetici adayı değildir.
 

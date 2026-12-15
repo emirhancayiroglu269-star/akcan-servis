@@ -23,7 +23,7 @@ q -f "$KOK/scripts/yedek/supabase_taklit.sql" >/dev/null
 q -f "$KOK/supabase/baseline/2026-12-15_canli_sema.sql" >/dev/null
 q <<'SQL'
 set session_replication_role = replica;
-insert into auth.users(id,email,email_confirmed_at) values ('feabf446-3197-4f5e-a7c6-0638f1fc71a9','yonetici@ornek.test',now()),('cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0','kasiyer@ornek.test',now());
+insert into auth.users(id,email,email_confirmed_at) values ('aaaaaaaa-0000-4000-8000-000000000001','yonetici@ornek.test',now()),('bbbbbbbb-0000-4000-8000-000000000002','kasiyer@ornek.test',now());
 insert into docs(col,id,data) values ('ayarlar','kullanicilar','{"id":"kullanicilar","liste":[{"eposta":"yonetici@ornek.test","rol":"yonetici"},{"eposta":"kasiyer@ornek.test","rol":"kasiyer"}]}') on conflict (col,id) do update set data=excluded.data;
 insert into docs(col,id,data) select 'stok','S'||g, jsonb_build_object('id','S'||g,'satis',g)||case when g<=176 then jsonb_build_object('alis',g*1.5) else '{}' end from generate_series(1,300) g;
 insert into docs(col,id,data) select 'maliyet','S'||g, jsonb_build_object('id','S'||g,'alis',case when g<=154 then g*1.5 else 0 end) from generate_series(1,160) g;

@@ -197,3 +197,11 @@ Erişim SONRA (kimliğe bürünerek; tüm blok kasıtlı hatayla geri alındı):
 - Kasiyer: kasakapanis okuma 0, güncelleme 0 satır, ekleme 42501; bhhareket 0; satış 5 ve müşteri 201 (değişmedi).
 - Yetkisiz UID: hepsi 0, ekleme 42501.
 Sonuç (07:03:23 UTC): iz 88c3b2ee12998d9b5b6337f4e721cf70 ✅ (24/10/4); migration 23; kasakapanis 1 kayıt, iz 52809f05… değişmedi ✅; bhhareket değişmedi; test kaydı kalmadı (0); "yonetici siler" politikası değişmedi; docs 13985, son yazma 06:49:16.
+
+## 020 öncesi devir ölçümü (15.12.2026, salt okunur; 020 UYGULANMADI)
+
+Onay: kullanıcı, 10:04 (TR). Ölçüm 07:04:41 UTC.
+- Müşteri 201 (beklenen 202 DEĞİL: 09:19:28'de F853E65C… elle silindi — kullanıcı onaylı birleştirme). Devir alanı 201/201, hepsi sayı; sıfırdan farklı 34; toplam 503.605,63 (pozitif 770.182,39, negatif −266.576,76); devir izi f1eb069bbb64e39a5beca988390a7cf4; müşteri tam iz 65c220925a87a9eb7a9ca1f226ef1f0c; carigizli mevcut 0.
+- Beklenen 020 sonrası: carigizli 201 / bfb9b5eeffc9fe2ceb8d35e0014ff56f; 201 müşteri belgesinden devir kaldırılır, devirsiz iz 30e86d2d73f37ccf447e0871e03c01a2; devir kalan 0. bh_push tetiklenecek müşteri 0, vault adresi yok.
+- Geri dönüş: 020_geri ifadeleri canlı veride simüle edildi → müşteri izi 65c22092… (önceyle özdeş). Yerel PG17'de 009–019 + 201 yapay müşteri (34 sıfır-dışı) ile 020 → 020_geri: veri birebir döndü; carigizli silinmez (tasarım); updated_at geri dönmez.
+- Birleştirme bulgusu: silinen F853E65C… BizimHesap carisi; 3 bhhareket kaydı (13.500 / 13.000 / 500) ve ayarlar/bhhareket bakiye listesi hâlâ ona işaret ediyor (bakiye 0). Kalan 029EB216… de BizimHesap kaynaklı, devir 0, 1 araç bağlı. BizimHesap'ta cari durduğu sürece bh-pull bu müşteriyi yeniden oluşturabilir (202'ye dönüş).

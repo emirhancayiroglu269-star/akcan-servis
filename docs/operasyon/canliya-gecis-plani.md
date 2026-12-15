@@ -248,3 +248,10 @@ Durum: bh-pull v9 canlıda; bh-push v6 ve kullanici-yonet v1 değişmedi; cron k
 - Şema izi 41d7d539… ✅; akcan_bh_kilit_al ve akcan_bh_yama mevcut, yalnız service_role çalıştırabilir ✅.
 - İlk taramada işlenecek kayıt: 0 (stok, müşteri, iş emri, satış, alış, tedarikçi hepsi 0). bhKilit/bhYarim/bhUyari/bhHata/bhBelirsiz/bhYenidenGonder dolu kayıt 0; bhGuid'li belge 1, faturalı belge 2.
 - Cron 5/5 kapalı; net kuyruğu 0; son yazma 07:06:49 UTC (020).
+
+### bh-push dağıtımı (15.12.2026)
+Onay: kullanıcı, 10:21 (TR).
+Ön kontrol (07:21:51 UTC): bh-push v6 (ezbr 73cd6203…) ✅; şema izi 41d7d539… ✅; cron 0.
+Dağıtım: 07:24:46 UTC, bh-push + _shared/bh.ts birlikte → v7, ACTIVE, verify_jwt=false, ezbr 70bfeac6…. get_edge_function ile geri okunan iki dosya depodaki kodla (entegrasyon/tek-hat, bh-push sha256 22532af7…) aynı.
+Sonra (07:25 UTC): bh-pull v9 ve kullanici-yonet v1 değişmedi; docs 14186, son yazma 07:06:49 (değişmedi), cron 0, net kuyruğu 0, bhKilit 0.
+Bekleyen: kullanıcının tarayıcıdan kimliksiz GET testi (beklenen {"error":"yetkisiz"}, HTTP 401).

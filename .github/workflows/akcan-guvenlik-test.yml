@@ -1,0 +1,50 @@
+name: AKCAN Güvenlik ve ERP Testleri
+
+on:
+  push:
+    branches:
+      - "docs/akcan-guvenlik-durum-027d"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: akcan-guvenlik-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guvenli-test:
+    name: Güvenli otomatik kontroller
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Bağımlılıkları yükle
+        run: npm install --no-audit --no-fund
+
+      - name: Mevcut ERP testlerini çalıştır
+        run: npm test
+
+      - name: Migration dosyalarını envantere al (salt okunur)
+        shell: bash
+        run: |
+          echo "Migration dosyaları:"
+          find supabase/migrations -maxdepth 1 -type f -name '*.sql' -print | sort
+          echo
+          echo "Toplam:"
+          find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l
+
+# Güvenlik sınırı:
+# Bu workflow Supabase secret kullanmaz, veritabanına bağlanmaz,
+# migration uygulamaz, Edge Function deploy etmez ve main'e yazmaz.

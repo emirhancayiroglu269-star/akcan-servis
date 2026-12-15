@@ -150,3 +150,12 @@ Ek kontrol: bh_push_tetikle stok güncellemesinde yalnız kaynak≠BizimHesap i�
 Uygulama: 06:49:16 UTC, `apply_migration` 016_uid_role_authorization (dosyanın kendi begin/commit'i ile tek işlem; begin sonrası `set local lock_timeout = '5s'`).
 Sonuç (06:49:30 UTC): şema izi 30828d017f09cb8c0d59636f22eb7d75 (25 fn / 11 tg / 4 pol) ✅; private.akcan_user_roles 2 kayıt (feabf446 yonetici, cd49cd84 kasiyer) ✅; kullanıcı listesine uid eklendi ✅; maliyet 5297 / 0fa648e459f60e6a6c0582e2ee001c4a = BEKLENEN ✅; stokta kalan alış 0 ✅; kalemde alış 0 ✅; fiş maliyet kaydı 5 (değişmedi); docs 13985 (+16 yeni maliyet), müşteri 201, stok 5292; yazılan: ayarlar 1, maliyet 176, stok 176; net kuyruğu 0; cron aktif 0; kilit 0. Migration kaydı 20.
 Bekleyen (ayrı onay): supabase/yonetim/yedek_okuyucu_yetki_yenile.sql (yedek rolünün private şema/yeni tablo okuma yetkisi); 017–020.
+
+## Yedek rolü yetki yenileme (15.12.2026, 016 sonrası)
+
+Onay: kullanıcı, 09:50 (TR). Uygulanan: supabase/yonetim/yedek_okuyucu_yetki_yenile.sql (aynen; execute_sql, migration kaydı yok), 06:51 UTC.
+Etki: `grant usage on schema private` + `grant select on all tables in schema private` → private'ta tek tablo var: akcan_user_roles. Sonuç ACL: akcan_user_roles {postgres=arwdDxtm, akcan_yedek_okuyucu=r}; private şema {…, akcan_yedek_okuyucu=U}. Şema izi değişmedi (30828d01…), veri değişmedi.
+Test: SET ROLE yapılamadı (postgres'in bu role geçme yetkisi yok; işlem yazmadan geri alındı). Bunun yerine has_*_privilege ile tüm nesneler tarandı (rol süper değil, üyeliği yok → sonuç gerçek erişimle aynı).
+- Okunabilen (uygulama verisi): public.docs, bh_ekstre, stok_son, stok_cikis, private.akcan_user_roles, supabase_migrations.schema_migrations, cron.job; fonksiyon: akcan_yedek.auth_kullanicilar.
+- Reddedilen: public.akcan_gizli (tüm yetkiler false), auth.users doğrudan, vault.secrets, public/private tablolarına INSERT/UPDATE/DELETE/TRUNCATE, hiçbir şemada CREATE, veritabanında CREATE.
+BULGU (önceden var, bugünkü değişiklikten bağımsız; Supabase eklenti varsayılanı, sahibi supabase_admin): PUBLIC'e verilmiş yetkiler nedeniyle rol (ve anon/authenticated) net.http_request_queue/_http_response'a yazabilir ve net.http_post çalıştırabilir; cron.job_run_details'ten silebilir (BYPASSRLS ile tüm satırlar). postgres bu PUBLIC yetkilerini geri alamaz (net için grant option yok). Oturum varsayılanı salt okunur ama rol bunu kapatabilir. Risk yalnızca AKCAN_YEDEK_DB_URL sızarsa doğar; akcan_gizli/vault okunamadığı için Edge Function sırrı ele geçirilemez. Karar kullanıcıda.

@@ -179,3 +179,10 @@ Uygulama: 06:59:43 UTC, `apply_migration` 017_stok_tuketim_yonetici_only, begin/
 Sonuç (06:59:44 UTC): iz 9c0ab265d2070a4ddb02bda7a4fedd9e ✅ (25/11/4); migration 21; private.akcan_stok_tuketim ACL {postgres, authenticated, service_role}; veri değişmedi (docs 13985, son yazma 06:49:16).
 Davranış testi (salt okunur işlem, kimliğe bürünerek): yönetici → rapor açıldı (335 satır); kasiyer → 42501 Yetkisiz; rol kaydı olmayan UID → 42501; anon → 42501.
 Geri dönüş: 017'nin ayrı betiği yok (tasarım gereği; 016_geri private fonksiyonu kaldırır). Yalnız 017'yi geri almak gerekirse 016'daki private.akcan_stok_tuketim tanımı yeniden uygulanır (ayrı onayla).
+
+## Canlı uygulama günlüğü — 018 (15.12.2026)
+
+Onay: kullanıcı, 10:00 (TR). Kapsam yalnız 018.
+Ön kontrol (07:01:06 UTC): iz 9c0ab265… (25/11/4), son migration 017; dosya sha256 f71ce744… = CI aab4153; kilit/aktif işlem 0; maliyet 5297 / 0fa648e4…; eski fonksiyona tek bağımlı nesne kendi tetikleyicisi.
+Uygulama: 07:01:29 UTC, `apply_migration` 018_canli_uyum, begin/commit, `set local lock_timeout = '5s'`.
+Sonuç (07:01:30 UTC): iz 9e438dd4d8fcba207a82fa3398372b85 ✅ (24/10/4); docs_stok_maliyet_koru tetikleyicisi ve akcan_stok_maliyet_koru() kaldırıldı ✅; kalan 10 tetikleyicinin tanım izleri öncekiyle birebir ✅; maliyet 5297 / 0fa648e4… değişmedi ✅; stokta alış 0; docs 13985, son yazma 06:49:16; migration 22 (009–018).

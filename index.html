@@ -657,7 +657,9 @@ const stRow=st=>{const dp=depolar();
 /* ---------- Stok sipariş önerisi ---------- */
 const TUK_GUN=30;
 async function tuketimYukle(zorla){
-  if(!sb||TUK.yukleniyor) return; if(!zorla&&TUK.veri&&Date.now()-TUK.zaman<600000) return;
+  if(!sb||TUK.yukleniyor||!YON()) return;
+  // Başarılı sonuç da hata da 10 dakika saklanır: yetkisiz/hata yanıtı yeniden çizimde tekrar istek doğurmaz
+  if(!zorla&&(TUK.veri||TUK.hata)&&Date.now()-TUK.zaman<600000) return;
   TUK.yukleniyor=true;
   try{ const [a,b]=await Promise.all([sb.rpc("akcan_stok_tuketim",{gun_sayisi:TUK_GUN}),sb.rpc("akcan_stok_izleme_baslangic")]);
     if(a.error) throw a.error; const v={}; for(const r of a.data||[]) v[r.stok_id+"|"+r.depo]=num(r.tuketim);
@@ -715,9 +717,9 @@ V.stok=()=>{
   const deger=list("stok").filter(s=>s.tur!=="hizmet").reduce((t,s)=>t+toplamStok(s)*num(s.alis),0);
   return `<div class="top"><h1>Stok</h1><div class="toolbar" style="margin:0"><button class="btn" data-act="csvStok">Excel'e aktar (CSV)</button><button class="btn" data-act="hizmetYeni">Yeni işçilik</button><button class="btn pri" data-act="stokYeni">Yeni parça</button></div></div>
   <div class="toolbar"><input id="q-stok" class="search" data-q="stok" placeholder="Kod, ad, OEM, barkod ara" value="${esc(UI.q.stok)}">
-  <div class="chips">${["Tümü","Parça","İşçilik","Kritik","Sipariş","Paketler"].map(f=>`<button class="chip ${UI.stokF===f?"on":""}" data-act="stokF" data-v="${f}">${f==="Sipariş"?"Sipariş önerisi":f==="Paketler"?"Bakım paketleri":f}</button>`).join("")}</div>
+  <div class="chips">${["Tümü","Parça","İşçilik","Kritik",...(YON()?["Sipariş"]:[]),"Paketler"].map(f=>`<button class="chip ${UI.stokF===f?"on":""}" data-act="stokF" data-v="${f}">${f==="Sipariş"?"Sipariş önerisi":f==="Paketler"?"Bakım paketleri":f}</button>`).join("")}</div>
   <span class="muted yon-only">Stok değeri (alış): <b>${TL(deger)}</b></span></div>
-  ${UI.stokF==="Paketler"?paketListeHTML():UI.stokF==="Sipariş"?siparisOneriHTML():`<div class="card"><div class="list">${rs.slice(0,500).map(stRow).join("")||`<div class="empty">Kayıt yok. Parça ve işçilik kartlarını buradan ekleyin.</div>`}</div></div>`}`;
+  ${UI.stokF==="Paketler"?paketListeHTML():UI.stokF==="Sipariş"&&YON()?siparisOneriHTML():`<div class="card"><div class="list">${rs.slice(0,500).map(stRow).join("")||`<div class="empty">Kayıt yok. Parça ve işçilik kartlarını buradan ekleyin.</div>`}</div></div>`}`;
 };
 
 /* hızlı satış */
@@ -965,10 +967,6 @@ function sifreHTML(){ return `<div class="hd"><h2>Şifre değiştir</h2><button 
   <p class="muted">${esc(KULLANICI.eposta)}</p>
   <div class="fg"><label class="f">Yeni şifre<input id="s-1" type="password" autocomplete="new-password"></label><label class="f">Yeni şifre (tekrar)<input id="s-2" type="password" autocomplete="new-password"></label></div>
   <div class="actions"><div class="l"></div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="sifreKaydet">Kaydet</button></div>`; }
-const YONETICI_KIMLIKLERI={
-  "ROLE-001":{uid:"feabf446-3197-4f5e-a7c6-0638f1fc71a9",eposta:"akcangroupotomotiv@gmail.com"},
-  "ROLE-002":{uid:"cd49cd84-fbb2-4cd0-a5cb-25d51580d5d0",eposta:"emirhancayiroglu269@gmail.com"}
-};
 function kullaniciHTML(){
   const L=((AY.kullanicilar||{}).liste||[]);
   return `<div class="card" style="margin-bottom:16px" id="kullanicilar"><h2>Kullanıcılar <span class="sub">her kişi kendi e-postası ve şifresiyle girer</span></h2>
@@ -2040,13 +2038,18 @@ const ACT={
       if(error) throw error;
       const u=data&&data.user;
       if(!u||!u.id||!u.email) throw new Error("Doğrulanmış kullanıcı bilgisi alınamadı");
-      const eposta=String(u.email).toLowerCase();
-      const eslesenRol=Object.entries(YONETICI_KIMLIKLERI).find(([rol,k])=>u.id===k.uid&&eposta===k.eposta)?.[0]||null;
-      if(alan) alan.innerHTML=eslesenRol
-        ?'<div class="banner" style="background:var(--ok-soft);color:var(--ok)">TEKNİK DOĞRULAMA BAŞARILI · Açık Supabase oturumu '+esc(eslesenRol)+' Auth hesabıyla eşleşiyor. Rol kaydı değiştirilmedi.</div>'
-        :'<div class="banner bad">EŞLEŞME YOK · Açık oturum tanımlı ROLE-001 veya ROLE-002 Auth hesabıyla eşleşmiyor. Hiçbir değişiklik yapılmadı.</div>';
-      if(eslesenRol) toast(eslesenRol+" oturum kimliği teknik olarak doğrulandı");
-      else toast("Oturum tanımlı yönetici hesaplarıyla eşleşmedi");
+      // Kimlik listesi istemcide tutulmaz: rol, sunucuda Auth UID -> rol kaydından okunur (akcan_rol)
+      const {data:sunucuRol,error:rolHata}=await sb.rpc("akcan_rol");
+      if(rolHata) throw rolHata;
+      const kayit=(((AY.kullanicilar||{}).liste)||[]).find(k=>k&&k.uid===u.id)||null;
+      const gecerli=["yonetici","usta","kasiyer"].includes(sunucuRol);
+      const tutarli=gecerli&&(!kayit||kayit.rol===sunucuRol);
+      const kisaUid=esc(String(u.id).slice(0,8))+"…";
+      if(alan) alan.innerHTML=gecerli&&tutarli
+        ?'<div class="banner" style="background:var(--ok-soft);color:var(--ok)">TEKNİK DOĞRULAMA BAŞARILI · Açık oturum (UID '+kisaUid+') sunucudaki UID rol kaydıyla eşleşiyor: '+esc(ROL_AD[sunucuRol]||sunucuRol)+'. Rol kaydı değiştirilmedi.</div>'
+        :'<div class="banner bad">EŞLEŞME YOK · Açık oturum (UID '+kisaUid+') için sunucuda geçerli bir rol kaydı bulunamadı'+(gecerli&&!tutarli?' veya kullanıcı listesiyle uyuşmuyor':'')+'. Hiçbir değişiklik yapılmadı.</div>';
+      if(gecerli&&tutarli) toast("Oturum kimliği teknik olarak doğrulandı");
+      else toast("Oturum sunucudaki rol kaydıyla eşleşmedi");
     }catch(err){
       if(alan) alan.innerHTML='<div class="banner bad">Doğrulama yapılamadı. Oturum yenilenip tekrar denenmeli. Hiçbir değişiklik yapılmadı.</div>';
       toast("Oturum doğrulanamadı: "+hataMesaj(err));
@@ -2719,7 +2722,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

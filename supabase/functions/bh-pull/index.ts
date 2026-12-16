@@ -1,6 +1,7 @@
 // BizimHesap'tan ürün, depo stoğu, müşteri ve bakiye çeker; sadece değişenleri yazar.
 import { allDocs, bhGet, json, KAPALI, num, putDoc, getDoc, r2, sb, TOKEN, trNum } from "../_shared/bh.ts";
 import { sistemYetkili } from "../_imza/imza.ts";
+import { musteriBirlestir } from "./musteri.ts";
 
 type Rec = Record<string, any>;
 const plakaRe = /\b(\d{2})\s*([A-ZÇĞİÖŞÜ]{1,3})\s*(\d{2,5})\b/;
@@ -160,10 +161,7 @@ Deno.serve(async (req) => {
     for (const c of musBH) {
       const eski = bhIdden.get(c.id) || mevcutMus.get(c.id) || {};
       const id = eski.id || c.id;
-      const yeni: Rec = {
-        ...eski, ad: c.title || "", tel: c.phone || "", eposta: c.email || "", adres: c.address || eski.adres || "",
-        vergi: [c.taxoffice, c.taxno].filter(Boolean).join(" "), devir: trNum(c.balance), bhId: c.id, bhKod: c.code || "", kaynak: "BizimHesap",
-      };
+      const yeni: Rec = musteriBirlestir(eski, c, trNum);
       if (!eski.olusturma) { yeni.olusturma = now; yeni.odemeler = []; yeni.bhAktarildi = true; yeni.not = ""; }
       if (!ayni(eski, yeni, MALAN)) { yeni.guncelleme = now; musYaz.push({ col: "musteriler", id, data: yeni }); }
       const m = String(c.title || "").toLocaleUpperCase("tr-TR").match(plakaRe);

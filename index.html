@@ -230,7 +230,7 @@ const DEF_AYAR={firma:"AKCAN GROUP OTOMOTİV",adres:"",tel:"",vergi:"",teknisyen
   bakimSablon:"Sayın {musteri}, {plaka} plakalı aracınızın periyodik bakım zamanı yaklaştı ({tarih}). Randevu için bize ulaşabilirsiniz. {firma} {tel}",
   sartlar:"Aracınız teslim alındığı andaki durumuyla kayda geçmiştir. Teslim tarihinden itibaren 30 gün içinde alınmayan araçlardan firmamız sorumlu değildir. Değişen parçalar talep edilmezse imha edilir."};
 const COLS=["musteriler","araclar","isemirleri","stok","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler","paketler","personel"];
-const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"],["satis","Hızlı Satış"],["bhhareket","BizimHesap"],["kasa","Kasa"],["giderler","Giderler"],["personel","Personel"],["alislar","Alışlar"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok"],["raporlar","Raporlar"],["ayarlar","Ayarlar"]];
+const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"],["satis","Hızlı Satış"],["bhhareket","BizimHesap"],["kasa","Kasa"],["giderler","Giderler"],["personel","Personel"],["alislar","Alışlar"],["tedarikciler","Tedarikçiler"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok"],["raporlar","Raporlar"],["ayarlar","Ayarlar"]];
 
 /* ---------- durum ---------- */
 const S={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},personel:{},bhhareket:{},maliyet:{},ayarlar:Object.assign({},DEF_AYAR)};
@@ -1544,6 +1544,29 @@ function alisHTML(){
   <label class="f" style="margin-top:10px">Not<input id="al-not" data-m="not" value="${esc(f.not||"")}"></label>
   <div class="actions"><div class="l">${!yeni&&!f.iptal?`<button class="btn danger" data-act="alisIptal">Alışı iptal et</button>`:""}</div><button class="btn" data-act="kapat">Vazgeç</button>${f.iptal?"":`<button class="btn pri" data-act="alisKaydet">Kaydet</button>`}</div>`;
 }
+V.tedarikciler=()=>{
+  const q=low(UI.q.tedSayfa||"").trim(), f=UI.tedF||"", ay=ayAralik(ayAnahtar(Date.now()));
+  let T=list("tedarikciler");
+  const borclu=T.filter(t=>num(t.bakiye)<-0.5), borcTop=borclu.reduce((s,t)=>s+num(t.bakiye),0);
+  const ayAlis=list("alislar").filter(a=>!a.iptal&&(a.tarih||0)>=ay[0]&&(a.tarih||0)<ay[1]).reduce((s,a)=>s+alisTop(a).genel,0);
+  let ayOd=0; for(const t of T) for(const o of t.odemeler||[]) if(o.t>=ay[0]&&o.t<ay[1]) ayOd+=num(o.tutar);
+  for(const a of list("alislar")) if(!a.iptal) for(const o of a.odemeler||[]) if(o.t>=ay[0]&&o.t<ay[1]) ayOd+=num(o.tutar);
+  if(f==="borc") T=borclu; else if(f==="tel") T=T.filter(t=>!String(t.tel||"").trim());
+  if(q) T=T.filter(t=>low([t.ad,t.tel,t.kod,t.vergiNo].join(" ")).includes(q));
+  T.sort((a,b)=>num(a.bakiye)-num(b.bakiye)||String(a.ad).localeCompare(String(b.ad),"tr"));
+  const sonAlis={}; for(const a of list("alislar")) if(!a.iptal&&a.tedarikciId&&(!sonAlis[a.tedarikciId]||a.tarih>sonAlis[a.tedarikciId])) sonAlis[a.tedarikciId]=a.tarih;
+  return `<div class="top"><h1>Tedarikçiler</h1><div class="toolbar" style="margin:0"><button class="btn" data-act="tedOdemeYeni">Tedarikçiye ödeme</button><button class="btn pri" data-act="alisYeni">Alış faturası gir</button></div></div>
+  <p class="muted" style="margin:-6px 0 12px">Tedarikçi kartları ve bakiyeler BizimHesap'tan gelir (yeni tedarikçiyi BizimHesap'ta açın). Ödeme buradan yapılırsa BizimHesap'a tedarikçi ödemesi olarak gider.</p>
+  <div class="tiles"><div class="tile hl"><div class="k">Borcumuz (${borclu.length} tedarikçi)</div><div class="v late">${TL(-borcTop)}</div></div>
+    <div class="tile"><div class="k">Tedarikçi sayısı</div><div class="v">${list("tedarikciler").length}</div></div>
+    <div class="tile"><div class="k">Bu ay programdan alış</div><div class="v">${TL(ayAlis)}</div></div>
+    <div class="tile"><div class="k">Bu ay programdan ödeme</div><div class="v">${TL(ayOd)}</div></div></div>
+  <div class="toolbar"><input id="q-ted-s" class="search" data-q="tedSayfa" placeholder="Tedarikçi, telefon, kod ya da vergi no ara" value="${esc(UI.q.tedSayfa||"")}"></div>
+  <div class="toolbar chips">${[["","Tümü"],["borc","Borçlu olduklarımız"],["tel","Telefonu olmayanlar"]].map(([k,t])=>`<button class="chip ${f===k?"on":""}" data-act="tedF" data-v="${k}">${t}</button>`).join("")}</div>
+  <div class="card"><div class="list">${T.map(t=>{ const b=num(t.bakiye); return `<div class="row" tabindex="0" data-act="tedAc" data-id="${esc(t.id)}"><div class="lead" style="font-weight:700">${esc(t.ad)}</div>
+    <div class="main"><div class="t2">${esc(t.tel||"Telefon yok")}${t.vergiNo?" · VKN "+esc(t.vergiNo):""}${sonAlis[t.id]?" · son alış "+tarih(sonAlis[t.id]):""}</div></div>
+    <div class="end"><b class="${b<-0.5?"late":""}">${TL(Math.abs(b))}</b><div class="t2">${b<-0.5?"borcumuz":b>0.5?"alacağımız":"bakiye yok"}</div></div></div>`; }).join("")||`<div class="empty">Kayıt yok.</div>`}</div></div>`;
+};
 function tedHTML(){
   const t=F, al=list("alislar").filter(a=>a.tedarikciId===t.id).sort((x,y)=>(y.tarih||0)-(x.tarih||0));
   return `<div class="hd"><h2>${esc(t.ad||"Tedarikçiye ödeme")}</h2><button class="btn" data-act="kapat">Kapat</button></div>
@@ -2035,6 +2058,7 @@ const ACT={
     }catch(e){ toast(hataMesaj(e)); if(el){ el.disabled=false; el.textContent="Kaydet"; } } },
   alisIptal:async()=>{ { const x=S.alislar[F.id]; if(x&&x.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } if(!await onay(`${F.no} iptal edilsin mi? Stoğa eklenen ürünler geri düşülür, BizimHesap'taki belge ve ödemeler iptal edilir.`,"İptal et")) return;
     const r=JSON.parse(JSON.stringify(S.alislar[F.id])); r.iptal=true; await stokEtkisiUygula(r,"alis",true); r.bhAktarildi=false; await put("alislar",r.id,r); toast("Alış iptal edildi"); kapat(); },
+  tedF:d=>{ UI.tedF=d.v||""; render(); },
   tedAc:d=>{ const t=S.tedarikciler[d.id]; if(!t) return; F=JSON.parse(JSON.stringify(t)); M="ted"; modalCiz(); },
   tedOdemeYeni:()=>{ F={id:null,secId:""}; M="ted"; modalCiz(); },
   tedOdemeKaydet:async()=>{ const id=F.id||F.secId; const t=S.tedarikciler[id]; if(!t){ toast("Tedarikçi seçin"); return; }

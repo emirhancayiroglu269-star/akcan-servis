@@ -135,9 +135,14 @@ jobs:
       - name: Tam geri dönüş provası (020→009 sonrası şema = canlı; veri korunumu; yeniden ileri)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/canli-oncesi/geri_donus.sh
+      - name: 021 imzalı sistem çağrısı (ham anahtar gönderilmez; ileri + geri + yeniden ileri)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/021-imzali-cagri.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Kullanıcı yönetimi Edge Function tür kontrolü
         run: deno check supabase/functions/kullanici-yonet/index.ts
+      - name: İmza doğrulama modülü tür kontrolü
+        run: deno check supabase/functions/_imza/imza.ts

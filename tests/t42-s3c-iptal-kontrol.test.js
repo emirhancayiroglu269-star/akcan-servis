@@ -13,7 +13,7 @@ const kok = path.join(__dirname, "..");
 const sahte = path.join(__dirname, "_bh_sahte.mjs");
 const derle = async (giris, cikti) => esbuild.build({
   entryPoints: [giris], bundle: true, format: "esm", platform: "node", outfile: cikti, logLevel: "silent",
-  plugins: [{ name: "sahte", setup(b) { b.onResolve({ filter: /_shared\/bh\.ts$/ }, () => ({ path: sahte, external: true })); } }],
+  plugins: [{ name: "sahte", setup(b) { b.onResolve({ filter: /(_shared\/bh|_imza\/imza)\.ts$/ }, () => ({ path: sahte, external: true })); } }],
 });
 
 (async () => {

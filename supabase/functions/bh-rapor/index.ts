@@ -1,8 +1,9 @@
 // Satış analizi için BizimHesap cari ekstrelerini (son 1 yıl) bh_ekstre tablosuna toplar.
-import { sb, bhGet, yetkili, json } from "../_shared/bh.ts";
+import { sb, bhGet, json } from "../_shared/bh.ts";
+import { sistemYetkili } from "../_imza/imza.ts";
 
 Deno.serve(async (req) => {
-  if (!(await yetkili(req))) return json({ hata: "yetkisiz" }, 401);
+  if (!(await sistemYetkili(req, sb))) return json({ hata: "yetkisiz" }, 401);
   const musteriler: any[] = [];
   for (let p = 1; p < 50; p++) {
     const { customers } = await bhGet(`/b2b/customers?page=${p}&size=1000`);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Akcan Oto Servis</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#cf4510">
+<meta name="theme-color" content="#0a0d0c">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,31 +18,21 @@
 <style>
 /* Atölye paneli: grafit zemin, sinyal turuncusu vurgu; solda menü, sağda iş listesi */
 :root{
-  --bg:#eef0f2; --surface:#ffffff; --soft:#f6f7f8; --ink:#16191d; --muted:#5a636d; --line:#d9dde2;
-  --accent:#cf4510; --accent-ink:#ffffff; --accent-soft:#fbe9e1;
-  --ok:#1f7a4a; --ok-soft:#e1f2e8; --warn:#a15c00; --warn-soft:#fdf0d8; --bad:#b42323; --bad-soft:#fbe3e3;
-  --info:#1f5fa8; --info-soft:#e2ecf8; --vio:#6b3fa0; --vio-soft:#efe6f8; --gray-soft:#eceef1;
+  /* Kurumsal koyu tema: siyah / antrasit zemin, zümrüt yeşili vurgular, beyaz ve gri metin. Her cihazda aynı. */
+  --bg:#0a0d0c; --surface:#151a18; --soft:#111513; --ink:#f2f5f4; --muted:#9ba6a1; --line:#25302b;
+  --accent:#059669; --accent-ink:#ffffff; --accent-soft:#0d2a20;
+  --ok:#34d399; --ok-soft:#0f2a1f; --warn:#f0b04a; --warn-soft:#3a2c12; --bad:#f07171; --bad-soft:#3d1a1a;
+  --info:#73a8ea; --info-soft:#172a40; --vio:#b493e3; --vio-soft:#2a1f3a; --gray-soft:#1e2522;
   --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif; --body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
-  --r:8px; color-scheme:light;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#111316; --surface:#1a1d21; --soft:#15181b; --ink:#eceef1; --muted:#9aa3ad; --line:#2b3036;
-    --accent:#f07433; --accent-ink:#16191d; --accent-soft:#3a2216;
-    --ok:#5cc58b; --ok-soft:#173326; --warn:#f0b04a; --warn-soft:#3a2c12; --bad:#f07171; --bad-soft:#3d1a1a;
-    --info:#73a8ea; --info-soft:#172a40; --vio:#b493e3; --vio-soft:#2a1f3a; --gray-soft:#24282d; color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#111316; --surface:#1a1d21; --soft:#15181b; --ink:#eceef1; --muted:#9aa3ad; --line:#2b3036;
-  --accent:#f07433; --accent-ink:#16191d; --accent-soft:#3a2216;
-  --ok:#5cc58b; --ok-soft:#173326; --warn:#f0b04a; --warn-soft:#3a2c12; --bad:#f07171; --bad-soft:#3d1a1a;
-  --info:#73a8ea; --info-soft:#172a40; --vio:#b493e3; --vio-soft:#2a1f3a; --gray-soft:#24282d; color-scheme:dark;
+  --r:8px; color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--body);-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}
+a{color:#34d399} a:hover{color:#6ee7b7}
+html{accent-color:var(--accent)}
+:focus-visible{outline:2px solid #34d399;outline-offset:2px}
 h1,h2,h3{font-family:var(--display);letter-spacing:.01em;margin:0;text-wrap:balance}
 .app{display:grid;grid-template-columns:220px 1fr;min-height:100%}
 .side{background:var(--surface);border-right:1px solid var(--line);padding:16px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}

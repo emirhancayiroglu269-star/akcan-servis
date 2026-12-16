@@ -387,6 +387,15 @@ async function del(col,id){
   if(sb){ const {error}=await sb.from("docs").delete().eq("col",col).eq("id",id); if(error) throw error; } else { yerelKaydet(); renderSoon(); }
 }
 let _rs=0; function renderSoon(){ cancelAnimationFrame(_rs); _rs=requestAnimationFrame(render); }
+// Fare/dokunma basılıyken ekranı yeniden çizmek tıklanan düğmeyi ya da kutuyu yok eder (tıklama kaybolur, yazılan
+// boş kutuya gider). Basılıyken gelen çizim isteği bırakılana kadar ertelenir; tıklama işlendikten sonra çizilir.
+let _basili=false, _ertele=false;
+document.addEventListener("pointerdown",()=>{ _basili=true; },true);
+const _birak=()=>{ _basili=false; if(_ertele){ _ertele=false; setTimeout(renderSoon,0); } };
+document.addEventListener("pointerup",_birak,true); document.addEventListener("pointercancel",_birak,true);
+function guvenliRender(){ if(_basili) _ertele=true; else renderSoon(); }
+// Ayarlar sayfasında kaydedilmemiş değişiklikler (kutu id → değer); arka plan eşitlemesi ekranı yenilese de korunur.
+const TASLAK={};
 
 let sb=null, AY={};
 function girisEkrani(hata){
@@ -438,7 +447,7 @@ async function verileriYukle(){
       if(r.col==="maliyet"){ S.maliyet[r.id]=r.data; maliyetSoon(); }
       else if(r.col==="carigizli"){ S.carigizli[r.id]=r.data; if(S.musteriler[r.id]) devirUygula(S.musteriler[r.id]); }
       else { if(["stok","isemirleri","satislar"].includes(r.col)) maliyetUygula(r.col,r.data); if(r.col==="musteriler") devirUygula(r.data); S[r.col][r.id]=r.data; } }
-    renderSoon();
+    guvenliRender();
   }).subscribe();
 }
 function ilkSifreEkrani(){
@@ -509,6 +518,7 @@ function render(){
   if(IMPORT) ban+=`<div class="banner warn">Aktarım sürüyor: ${IMPORT.n} / ${IMPORT.say} kayıt. Bu sayfayı kapatmayın.</div>`;
   $("#main").innerHTML=ban+(mod==="yukleniyor"?`<p class="empty">Yükleniyor…</p>`:(V[view]||V.panel)());
   if(KAMERA_VAR) document.querySelectorAll("[data-kamera]").forEach(b=>b.style.display="");
+  if(view==="ayarlar") for(const id in TASLAK){ const el=document.getElementById(id); if(el&&$("#main").contains(el)) el.value=TASLAK[id]; }
   if(aid){ const el=document.getElementById(aid); if(el){ el.focus(); if(sel&&el.setSelectionRange) try{el.setSelectionRange(sel[0],sel[1]);}catch(e){} } }
 }
 
@@ -1491,7 +1501,7 @@ function maliyetUygulaHepsi(){ if(!Object.keys(S.maliyet||{}).length) return; fo
 /* ---------- Cari açılış bakiyesi (yalnızca yönetici okuyabilir; carigizli) ---------- */
 function devirUygula(m){ if(!m) return m; const g=(S.carigizli||{})[m.id]; if(g&&g.devir!=null) m.devir=num(g.devir); return m; }
 function devirUygulaHepsi(){ if(!Object.keys(S.carigizli||{}).length) return; for(const m of Object.values(S.musteriler)) devirUygula(m); }
-let _malT=null; const maliyetSoon=()=>{ clearTimeout(_malT); _malT=setTimeout(()=>{ maliyetUygulaHepsi(); renderSoon(); },400); };
+let _malT=null; const maliyetSoon=()=>{ clearTimeout(_malT); _malT=setTimeout(()=>{ maliyetUygulaHepsi(); guvenliRender(); },400); };
 
 /* ---------- Randevu ---------- */
 const RDURUM={"Talep":"p-Beklemede","Bekleniyor":"p-İşlemde","Geldi":"p-Tamamlandı","Gelmedi":"p-İptal","İptal":"p-Teslim"};
@@ -2170,7 +2180,7 @@ const ACT={
   satisIptal:async()=>{ { const x=S.satislar[F.id]; if(x&&x.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } if(!await onay(`${F.no} iptal edilsin mi? Ürünler depoya geri eklenir.`,"İptal et")) return;
     try{ const s=JSON.parse(JSON.stringify(S.satislar[F.id])); s.iptal=true; if(s.bhAktarildi){ s.bhAktarildi=false; s.bhDegisti=true; } await stokEtkisiUygula(s,"satis"); await put("satislar",s.id,s); toast("Satış iptal edildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   ayarKaydet:async()=>{ try{ const A=Object.assign({},S.ayarlar); document.querySelectorAll("[data-a]").forEach(el=>{A[el.dataset.a]=el.value;}); A.onek=String(A.onek||"SRV").replace(/[^A-Za-z0-9]/g,"").toUpperCase()||"SRV";
-    await put("ayarlar","genel",A); render(); toast("Ayarlar kaydedildi"); }catch(e){toast(hataMesaj(e));} },
+    await put("ayarlar","genel",A); for(const k in TASLAK) if(k.startsWith("a-")) delete TASLAK[k]; render(); toast("Ayarlar kaydedildi"); }catch(e){toast(hataMesaj(e));} },
   yedekAl:()=>{ const o={surum:1,tarih:new Date().toISOString()}; for(const c of COLS) o[c]=S[c]; o.ayarlar=S.ayarlar; const d=new Date();
     indir(`oto-servis-yedek-${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}.json`,JSON.stringify(o,null,1)); },
   csvIs:()=>{ const rows=[["No","Giriş","Durum","Plaka","Müşteri","Telefon","Marka","Model","KM","Teknisyen","Parça","İşçilik","İndirim","KDV","Toplam","Ödenen","Kalan","Teslim"]];
@@ -2184,7 +2194,7 @@ const ACT={
     for(const s of sa){const h=hesap(s.kalemler,s.indirim); rows.push(["Perakende",s.no,tarihSaat(s.tarih),"",s.musteriAd||"Perakende müşteri","",csvNum(h.parca),csvNum(h.iscilik),csvNum(h.matrah),csvNum(h.kdv),csvNum(h.genel),csvNum(h.maliyet),csvNum(h.kar)]);}
     indir("rapor.csv",csv(rows)); },
   bhKaydet:async()=>{ const B=Object.assign({},AY.bh||{}); B.kasalar=Object.assign({},B.kasalar||{}); document.querySelectorAll("[data-bhk]").forEach(el=>{ if(el.value) B.kasalar[el.dataset.bhk]=el.value; }); const isc=document.querySelector("[data-bhi]"); if(isc) B.iscilikKod=isc.value.trim();
-    try{ await put("ayarlar","bh",B); toast("Kaydedildi"); render(); }catch(e){ toast(hataMesaj(e)); } },
+    try{ await put("ayarlar","bh",B); for(const k in TASLAK) if(k.startsWith("bh-")) delete TASLAK[k]; toast("Kaydedildi"); render(); }catch(e){ toast(hataMesaj(e)); } },
   bhEsitle:async()=>{ if(!sb) return; const {error}=await sb.rpc("akcan_simdi_esitle"); toast(error?"Başlatılamadı: "+error.message:"Eşitleme başladı, bir dakika içinde güncellenir"); },
   cikis:async()=>{ if(sb) await sb.auth.signOut(); },
   onayEvet:()=>{ const o=$("#onay-ov"); if(o) o.remove(); if(onayCb){const c=onayCb;onayCb=null;c(true);} },
@@ -2226,6 +2236,7 @@ function setPath(o,p,v){ const ks=p.split("."); let x=o; for(let i=0;i<ks.length
 document.addEventListener("input",e=>{
   const t=e.target, d=t.dataset;
   if(t.id==="g-ara"){ GSONUC=genelAra(t.value); GSEC=0; genelCiz(); return; }
+  if((d.a!==undefined||d.bhi!==undefined)&&t.id){ TASLAK[t.id]=t.value; return; }
   if(d.q!==undefined){ UI.q[d.q]=t.value; renderSoon(); return; }
   if(d.ozetgun!==undefined){ UI.ozetGun=t.value; modalCiz(); return; }
   if(d.sipq!==undefined){ SIP.q=t.value; renderSoon(); return; }
@@ -2255,6 +2266,7 @@ document.addEventListener("input",e=>{
 document.addEventListener("change",e=>{
   const t=e.target, d=t.dataset;
   if(d.durumId){ durumDegistir(d.durumId,t.value); return; }
+  if(d.bhk!==undefined&&t.id){ TASLAK[t.id]=t.value; return; }
   if(d.sipsec!==undefined){ if(t.checked) SIP.sec[d.sipsec]=true; else delete SIP.sec[d.sipsec]; const a=$('[data-act="sipAlisAc"]'); if(a){ const n=Object.keys(SIP.sec).length; a.disabled=!n; } render(); return; }
   if(d.sipdepo!==undefined){ SIP.depo=t.value==="Tümü"?"":t.value; render(); return; }
   if(d.siphedef!==undefined){ SIP.hedef=Math.max(1,Math.round(num(t.value))||14); render(); return; }
@@ -2274,7 +2286,7 @@ document.addEventListener("change",e=>{
   if(d.odyon!==undefined){ const k=$("#m-od-kasa-k"); if(k) k.innerHTML=kasaSecHTML("m-od-kasa","",t.value); return; }
   if(d.u==="satisKasa"){ UI.satisKasa=t.value; UI.satisKasaYon=UI.satisYontem+"|"+UI.satisDepo; return; }
   if(d.u==="kasaGun"){ UI.kasaGun=t.value||dInput(Date.now()); UI.kasaSayim=""; UI.kasaAcilis=""; UI.kasaNot=""; render(); return; }
-  if(d.u!==undefined){ UI[d.u]=t.value; render(); return; }
+  if(d.u!==undefined){ UI[d.u]=t.value; guvenliRender(); return; }
   if(t.id==="masraf-dosya"&&t.files&&t.files[0]){ const f=t.files[0]; t.value=""; masrafExcelAktar(f); return; }
   if(t.id==="yedek-dosya"&&t.files&&t.files[0]){ const dosya=t.files[0]; (async()=>{ t.value="";
       let metin; try{ metin=/\.gz$/i.test(dosya.name)?await new Response(dosya.stream().pipeThrough(new DecompressionStream("gzip"))).text():await new Promise((ok,no)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=no; fr.readAsText(dosya); }); }catch(err){ toast("Dosya açılamadı"); return; }
@@ -2294,7 +2306,7 @@ document.addEventListener("dragover",e=>{ const c=e.target.closest&&e.target.clo
 document.addEventListener("dragleave",e=>{ const c=e.target.closest&&e.target.closest("[data-kolon]"); if(c&&!c.contains(e.relatedTarget)) c.classList.remove("uzerinde"); });
 document.addEventListener("drop",e=>{ const c=e.target.closest&&e.target.closest("[data-kolon]"); if(!c) return; e.preventDefault(); c.classList.remove("uzerinde"); const id=e.dataTransfer.getData("text/plain"); window._surukle=Date.now(); if(id) durumDegistir(id,c.dataset.kolon); });
 document.addEventListener("dragend",()=>{ window._surukle=Date.now(); document.querySelectorAll(".kolon.uzerinde").forEach(x=>x.classList.remove("uzerinde")); });
-window.addEventListener("hashchange",()=>{ view=hashView(); if(M) kapat(); render(); window.scrollTo(0,0); });
+window.addEventListener("hashchange",()=>{ const once=view; view=hashView(); if(once!==view) for(const k in TASLAK) delete TASLAK[k]; if(M) kapat(); render(); window.scrollTo(0,0); });
 
 try{ const g=localStorage.getItem("akcan_isgor"); if(g==="pano"||g==="liste") UI.isGorunum=g; }catch(e){}
 if("serviceWorker" in navigator&&location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
@@ -2722,7 +2734,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

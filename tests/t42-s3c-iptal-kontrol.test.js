@@ -1,15 +1,10 @@
 // S-3c: iptal isteğinden önce zorunlu faturalaşma kontrolü (BizimHesap hesap hareketleri). Rapor senaryoları
 // T12–T16 + ekler. Sahte BizimHesap + sahte veritabanı; canlı Supabase'e ve BizimHesap'a bağlanmaz.
-// T15 ve T16'da canlıdaki eski kod (main dalı) da aynı sahte ortamda çalıştırılıp karşılaştırılır.
-// main dalındaki (canlıdaki) bh-push kodu. CI'daki sığ checkout'ta yerel "main" dalı
-// bulunmadığı için sırayla main → origin/main → origin'den main'i sığ çekme denenir.
+// T15 ve T16'da birleştirme öncesi canlıdaki eski kod da aynı sahte ortamda çalıştırılıp karşılaştırılır.
+// Eski kod, main 15.12.2026'da yeni kodla birleştirildiği için sabit bir test dosyasından okunur
+// (tests/fixtures/bh-push-eski-7aa87fb.ts = 7aa87fb anındaki supabase/functions/bh-push/index.ts).
 function eskiKod() {
-  const dosya = ":supabase/functions/bh-push/index.ts";
-  for (const ref of ["main", "origin/main"]) {
-    try { return execFileSync("git", ["-C", kok, "show", ref + dosya], { stdio: ["ignore", "pipe", "ignore"] }); } catch {}
-  }
-  execFileSync("git", ["-C", kok, "fetch", "--depth=1", "origin", "main"], { stdio: "ignore" });
-  return execFileSync("git", ["-C", kok, "show", "FETCH_HEAD" + dosya]);
+  return fs.readFileSync(path.join(__dirname, "fixtures", "bh-push-eski-7aa87fb.ts"));
 }
 const path = require("path"), os = require("os"), fs = require("fs");
 const { execFileSync } = require("child_process");

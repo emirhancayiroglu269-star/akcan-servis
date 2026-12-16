@@ -1046,10 +1046,12 @@ function masrafSatirlari(rows){
   }
   return out;
 }
-// Aynı gider ikinci yüklemede yeniden eklenmesin: BizimHesap'ta hesap/açıklama yazımı (büyük-küçük harf, boşluk)
-// değişse bile tarih + kategori + hesap + belge no + açıklama + tutar aynıysa kayıt zaten var sayılır.
+// Aynı gider ikinci yüklemede yeniden eklenmesin: belge (fatura) numarası varsa tarih + belge no + tutar; yoksa
+// tarih + kategori + hesap + açıklama + tutar (büyük-küçük harf ve boşluk farkı gözetilmez) aynıysa kayıt zaten var sayılır.
 // Dosyada aynı satır birden çok kez varsa (aynı gün iki ayrı harcama) her biri ayrı sayılır.
-const giderAnahtar=g=>[dInput(g.tarih),g.anaKategori,g.kategori,g.hesap,g.belgeNo,g.aciklama].map(x=>low(temizMetin(x))).concat([r2(num(g.tutar)).toFixed(2)]).join("|");
+// Fatura/belge numarası olan giderde açıklama BizimHesap'ta sonradan değişebilir: tarih + belge no + tutar yeterlidir.
+const giderAnahtar=g=>{ const no=low(temizMetin(g.belgeNo)), tutar=r2(num(g.tutar)).toFixed(2);
+  return no?["no",dInput(g.tarih),no,tutar].join("|"):[dInput(g.tarih),g.anaKategori,g.kategori,g.hesap,g.belgeNo,g.aciklama].map(x=>low(temizMetin(x))).concat([tutar]).join("|"); };
 function masrafYeniler(L){
   const mevcut={}; for(const g of list("giderler")){ const k=giderAnahtar(g); mevcut[k]=(mevcut[k]||0)+1; }
   const kullanilan=new Set();

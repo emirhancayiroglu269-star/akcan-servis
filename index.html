@@ -542,7 +542,7 @@ V.panel=()=>{
   const ciroSa=sa.filter(s=>!s.iptal&&s.tarih>=bg).reduce((t,s)=>t+hesap(s.kalemler,s.indirim).genel,0);
   let tahsil=0; for(const r of ie.concat(sa)) for(const t of r.tahsilatlar||[]) if(t.t>=bg&&t.yontem!=="Veresiye"&&!r.iptal) tahsil+=num(t.tutar);
   for(const m of list("musteriler")) for(const o of m.odemeler||[]) if(o.t>=bg) tahsil+=num(o.tutar);
-  const alacak=list("musteriler").reduce((s,m)=>s+Math.max(0,musteriBakiye(m.id)),0);
+  const alacak=list("musteriler").filter(m=>!icCariMi(m.ad,m.bhId||m.id)).reduce((s,m)=>s+Math.max(0,musteriBakiye(m.id)),0);
   const gec=acik.filter(r=>(r.tahminiTeslim&&r.tahminiTeslim<now&&!KAPALI.includes(r.durum))||(r.giris&&gunFark(r.giris,now)>=3)).sort((a,b)=>a.giris-b.giris);
   const dis=ie.filter(r=>r.durum==="Dış Serviste");
   const bakim=bakimListe(30);
@@ -622,12 +622,18 @@ V.araclar=()=>{
 
 
 /* ---------- Vadesi geçen alacaklar (BizimHesap bakiyesi + hareketler) ---------- */
+// İç cariler (şirket aracı, personel) gerçek müşteri alacağı değildir; alacak toplamlarına katılmaz, ayrıca gösterilir.
+const icCariMi=(ad,id)=>(Array.isArray(S.ayarlar.icCariler)&&S.ayarlar.icCariler.includes(id))||/ŞİRKET ARACI|\(PERSONEL\)/.test(up(ad||""));
+function icCariAlacak(){ const bak=(AY.bhhareket&&AY.bhhareket.bakiye)||{}, M={}; for(const m of list("musteriler")){ if(m.bhId) M[m.bhId]=m; M[m.id]=M[m.id]||m; }
+  const ad={}; for(const h of list("bhhareket")) if(h.musteriId&&!ad[h.musteriId]) ad[h.musteriId]=h.musteriAd;
+  return Object.entries(bak).map(([id,v])=>({id,ad:(M[id]&&M[id].ad)||ad[id]||"-",bakiye:r2(num(v))})).filter(x=>x.bakiye>0.5&&icCariMi(x.ad,x.id)).sort((a,b)=>b.bakiye-a.bakiye); }
 function vadeAnaliz(){
   const bak=(AY.bhhareket&&AY.bhhareket.bakiye)||{}, perId=(AY.bh&&AY.bh.perakendeId)||"", vg=Math.max(0,num(S.ayarlar.vadeGun)||30)*86400000, bg=gunBasi(Date.now());
   const H={}; for(const h of list("bhhareket")) if(h.yon==="borc"&&h.musteriId) (H[h.musteriId]=H[h.musteriId]||[]).push(h);
   const M={}; for(const m of list("musteriler")){ if(m.bhId) M[m.bhId]=m; M[m.id]=M[m.id]||m; }
   const o=[];
   for(const [id,v] of Object.entries(bak)){ const b=r2(num(v)); if(b<=0.5||id===perId) continue;
+    if(icCariMi((M[id]||{}).ad||((H[id]||[])[0]||{}).musteriAd,id)) continue;
     const hs=(H[id]||[]).sort((x,y)=>(y.tarih||0)-(x.tarih||0)); let kalan=b, gecen=0, enEski=null, ad="";
     for(const h of hs){ if(kalan<=0) break; const pay=Math.min(kalan,num(h.tutar)); kalan=r2(kalan-pay); ad=ad||h.musteriAd;
       const vd=(h.vade&&h.vade>(h.tarih||0))?h.vade:(h.tarih||0)+vg; if(vd<bg){ gecen+=pay; enEski=enEski==null?vd:Math.min(enEski,vd); } }
@@ -643,7 +649,8 @@ function vadeHTML(){
   <div class="card"><div class="list">${L.map(x=>{ const msg=sablonDoldur(A.hatirlatmaSablon||DEF_AYAR.hatirlatmaSablon,{musteri:x.ad,tutar:TL(x.gecen),bakiye:TL(x.bakiye),gun:x.gun!=null?x.gun:"-"});
     return `<div class="row"${x.m?` tabindex="0" data-act="musAc" data-id="${esc(x.m.id)}"`:""}><div class="lead" style="font-weight:700">${esc(x.ad)}</div><div class="main"><div class="t2">${esc(x.tel||"Telefon yok")} · ${x.gun!=null?`<span class="${x.gun>=30?"late":""}">en eski ${x.gun} gün gecikmiş</span>`:"tarihi bilinmeyen devir"}${x.devir&&x.gun!=null?` · ${TL(x.devir)} devir`:""}</div></div>
       <div class="end"><b class="late">${TL(x.gecen)}</b><div class="t2">bakiye ${TL(x.bakiye)}</div><div style="margin-top:4px" onclick="event.stopPropagation()">${waLink(x.tel,msg,"Hatırlat")}</div></div></div>`; }).join("")||`<div class="empty">Vadesi geçen alacak yok.</div>`}</div></div>
-  <p class="muted" style="font-size:13px">Bakiyeler BizimHesap'tan gelir${bh.son?" (son okuma "+tarihSaat(bh.son)+")":""}. Ödemeler en eski borçtan düşülmüş sayılır; vadesi girilmemiş satışlara ${esc(A.vadeGun||30)} gün vade verilir (Ayarlar'dan değişir). Hareketi okunmamış eski bakiye "devir" olarak vadesi geçmiş sayılır. Perakende cari hariçtir.</p>`;
+  <p class="muted" style="font-size:13px">Bakiyeler BizimHesap'tan gelir${bh.son?" (son okuma "+tarihSaat(bh.son)+")":""}. Ödemeler en eski borçtan düşülmüş sayılır; vadesi girilmemiş satışlara ${esc(A.vadeGun||30)} gün vade verilir (Ayarlar'dan değişir). Hareketi okunmamış eski bakiye "devir" olarak vadesi geçmiş sayılır. Perakende cari hariçtir.</p>
+  ${(()=>{ const I=icCariAlacak(); return I.length?`<p class="muted" style="font-size:13px">İç cariler alacak toplamına katılmadı (şirket aracı, personel): ${I.map(x=>`${esc(x.ad)} ${TL(x.bakiye)}`).join(" · ")}.</p>`:""; })()}`;
 }
 V.musteriler=()=>{
   const q=low(UI.q.musteriler).trim(), qt=telKey(UI.q.musteriler);
@@ -2746,7 +2753,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

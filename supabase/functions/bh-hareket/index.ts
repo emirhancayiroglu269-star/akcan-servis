@@ -1,6 +1,7 @@
 // BizimHesap'ta yapılan satış ve tahsilatları (cari ekstrelerinden) programa getirir.
 // Yalnızca bakiyesi değişen carilerin ekstresi okunur; ilk çalışmada hepsi okunur.
-import { allDocs, getDoc, json, putDoc, sb, TOKEN, trNum, yetkili, BH } from "../_shared/bh.ts";
+import { allDocs, getDoc, json, putDoc, sb, TOKEN, trNum, BH } from "../_shared/bh.ts";
+import { sistemYetkili } from "../_imza/imza.ts";
 
 type Rec = Record<string, any>;
 const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +25,7 @@ async function ekstre(id: string): Promise<Rec> {
 }
 
 Deno.serve(async (req) => {
-  if (!(await yetkili(req))) return json({ error: "yetkisiz" }, 401);
+  if (!(await sistemYetkili(req, sb))) return json({ error: "yetkisiz" }, 401);
   if (!TOKEN) return json({ error: "BH_TOKEN tanımlı değil" }, 500);
   const basla = Date.now();
   const sinir = Number(new URL(req.url).searchParams.get("max") || 0);

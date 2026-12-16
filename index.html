@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>window.AKCAN_CONFIG={url:"https://amtgrdyongsmkrfdmhgq.supabase.co",key:"sb_publishable_o0c4V1Y-ElYjZcnHAX9Taw_DLy-0UNP"};</script>
 <style>
@@ -81,6 +82,8 @@ main{padding:20px 24px 80px;min-width:0}
 .p-Beklemede{background:var(--gray-soft);color:var(--muted)}
 .p-İşlemde{background:var(--info-soft);color:var(--info)}
 .p-Parça{background:var(--warn-soft);color:var(--warn)}
+.p-Arıza{background:var(--bad-soft);color:var(--bad)}
+.p-Onay{background:var(--warn-soft);color:var(--warn);outline:1px dashed var(--warn)}
 .p-Dış{background:var(--vio-soft);color:var(--vio)}
 .p-Tamamlandı{background:var(--ok-soft);color:var(--ok)}
 .p-Teslim{background:var(--gray-soft);color:var(--ink)}
@@ -218,14 +221,14 @@ body:not(.izin-iptal) .iptal-only{display:none!important}
 "use strict";
 
 /* ---------- sabitler ---------- */
-const DURUMLAR=["Beklemede","İşlemde","Parça Bekleniyor","Dış Serviste","Tamamlandı","Teslim Edildi","İptal"];
+const DURUMLAR=["Beklemede","Arıza Tespit","Onay Bekliyor","İşlemde","Parça Bekleniyor","Dış Serviste","Tamamlandı","Teslim Edildi","İptal"];
 const KAPALI=["Tamamlandı","Teslim Edildi"];
 const ACIK_DEGIL=["Teslim Edildi","İptal"];
 const YONTEMLER=["Nakit","Kredi Kartı","Havale/EFT","Veresiye"];
 const KDVLER=[20,10,1,0];
 const TESLIM_ALINAN=["Ruhsat","Anahtar","Yedek anahtar","Stepne","Kriko","Yangın tüpü","İlk yardım çantası","Reflektör","Teyp/Multimedya"];
 const YAKIT=["Boş","1/4","1/2","3/4","Dolu"];
-const DEF_AYAR={firma:"AKCAN GROUP OTOMOTİV",adres:"",tel:"",vergi:"",teknisyenler:"Usta 1, Usta 2",depolar:"Sultanbeyli, Velibaba",onek:"SRV",
+const DEF_AYAR={kkMaddeler:"Yağ ve sıvı sızıntısı yok, Test sürüşü yapıldı, Arıza lambası yanmıyor, Değişen parçalar müşteriye gösterildi, Araç temiz teslim",garantiParcaAy:"12",garantiIscilikAy:"6",firma:"AKCAN GROUP OTOMOTİV",adres:"",tel:"",vergi:"",teknisyenler:"Usta 1, Usta 2",depolar:"Sultanbeyli, Velibaba",onek:"SRV",
   sablon:"Sayın {musteri}, {plaka} plakalı aracınızın servis durumu: {durum}. Tutar: {tutar}. {firma} {tel}",
   vadeGun:"30",durumLinkSablon:"Sayın {musteri}, {plaka} plakalı aracınız servisimize kabul edildi. Aracınızın durumunu ve yapılacak işlemleri bu linkten takip edebilirsiniz: {link} {firma}",
   hazirSablon:"Sayın {musteri}, {plaka} plakalı aracınızın işlemleri tamamlandı, teslim alabilirsiniz. Tutar: {tutar}. Detaylar: {link} {firma} {tel}",ozetTel:"",onlineRandevu:"acik",randevuSubeler:"Sultanbeyli",randevuBas:"09:00",randevuBit:"18:00",randevuSlot:"60",randevuSlotKap:"2",randevuIleriGun:"21",randevuKapaliGunler:"pazar",randevuHizmetler:"Periyodik bakım, Arıza tespiti, Fren, Lastik, Klima, Diğer",
@@ -593,6 +596,8 @@ function panelUyari(){
   const u=[], ekle=(n,metin,v,ui,uv,kotu)=>{ if(n>0) u.push(`<a class="uyari${kotu?" kotu":""}" href="#${v}" data-act="panelGit" data-v="${v}"${ui?` data-ui="${ui}" data-uv="${esc(uv)}"`:""}><b>${n}</b> ${esc(metin)}</a>`); };
   if(izin("stok")){ const st=list("stok").filter(s=>s.tur!=="hizmet"); ekle(st.filter(kritikMi).length,"kritik stok","stok","stokF","Kritik"); }
   if(izin("isemirleri")){ const ie=list("isemirleri"); ekle(ie.filter(r=>r.durum==="Tamamlandı").length,"araç teslim bekliyor","isemirleri","durum","Tamamlandı");
+    ekle(ie.filter(r=>r.durum==="Arıza Tespit").length,"araç arıza tespiti bekliyor","isemirleri","durum","Arıza Tespit");
+    ekle(ie.filter(r=>r.durum==="Onay Bekliyor").length,"iş müşteri onayı bekliyor","isemirleri","durum","Onay Bekliyor");
     if(YON()) ekle(ie.concat(list("satislar")).filter(r=>r.bhUyari||(r.bhBelirsiz||[]).length).length,"kayıt BizimHesap kararı bekliyor","isemirleri","durum","Tümü",true); }
   if(izin("randevu")){ const bg=gunBasi(Date.now()); ekle(list("randevular").filter(x=>x.durum==="Talep"&&x.tarih>=bg).length,"online randevu onay bekliyor","randevu"); }
   if(YON()){ const L=vadeAnaliz(); ekle(L.length,"carinin vadesi geçti","musteriler","musF","vade",true);
@@ -651,15 +656,23 @@ function panelOperasyon(){
   const now=Date.now(), bg=gunBasi(now), [ab,ae]=ayAralik(ayAnahtar(now)), out=[];
   if(izin("isemirleri")){
     const ie=list("isemirleri"), acik=ie.filter(r=>!ACIK_DEGIL.includes(r.durum)), kab=ie.filter(r=>(r.giris||0)>=bg).length, tes=ie.filter(r=>r.durum==="Tamamlandı");
-    let isc=0,par=0,n=0; for(const r of ie) if(KAPALI.includes(r.durum)&&(r.kapanis||0)>=ab&&(r.kapanis||0)<ae){ const h=hesap(r.kalemler,r.indirim); isc+=h.iscilik; par+=h.parca; n++; }
+    let isc=0,par=0,n=0,mal=0,kr=0,bugCiro=0; for(const r of ie) if(KAPALI.includes(r.durum)&&(r.kapanis||0)>=ab&&(r.kapanis||0)<ae){ const h=hesap(r.kalemler,r.indirim); isc+=h.iscilik; par+=h.parca; mal+=h.maliyet; kr+=h.kar; n++; if((r.kapanis||0)>=bg) bugCiro+=h.genel; }
+    const say=d=>acik.filter(r=>r.durum===d).length, yuk={}; for(const r of acik){ const k=r.teknisyen||"Atanmamış"; const x=yuk[k]=yuk[k]||{n:0,isl:0}; x.n++; if(r.durum==="İşlemde") x.isl++; }
+    const yukL=Object.entries(yuk).sort((a,b)=>b[1].n-a[1].n), yMax=Math.max(1,...yukL.map(x=>x[1].n));
     const dur={}; for(const r of acik) dur[r.durum]=(dur[r.durum]||0)+1; const durL=Object.entries(dur).sort((a,b)=>b[1]-a[1]), dMax=Math.max(1,...durL.map(d=>d[1]));
     out.push(`<h2 class="psec">Servis</h2><div class="tiles">
       <div class="tile hl"><div class="k">Açık iş emri</div><div class="v">${acik.length}</div></div>
       <div class="tile"><div class="k">Bugün kabul edilen araç</div><div class="v">${kab}</div></div>
       <div class="tile"><div class="k">Teslim bekleyen araç</div><div class="v">${tes.length}</div></div>
-      ${FIN()?`<div class="tile"><div class="k">Bu ay işçilik geliri</div><div class="v">${TL(isc)}</div></div><div class="tile"><div class="k">Bu ay servis parça geliri</div><div class="v">${TL(par)}</div></div>`:""}</div>
+      <div class="tile"><div class="k">Arıza tespiti bekleyen</div><div class="v">${say("Arıza Tespit")}</div></div>
+      <div class="tile"><div class="k">Müşteri onayı bekleyen</div><div class="v">${say("Onay Bekliyor")}</div></div>
+      <div class="tile"><div class="k">İşlemde</div><div class="v">${say("İşlemde")}</div></div>
+      ${FIN()?`<div class="tile"><div class="k">Bugün servis cirosu</div><div class="v">${TL(bugCiro)}</div></div>`:""}
+      ${FIN()?`<div class="tile"><div class="k">Bu ay işçilik geliri</div><div class="v">${TL(isc)}</div></div><div class="tile"><div class="k">Bu ay servis parça geliri</div><div class="v">${TL(par)}</div></div>`:""}
+      ${satisGorKar()?`<div class="tile"><div class="k">Bu ay parça maliyeti</div><div class="v">${TL(mal)}</div></div><div class="tile"><div class="k">Bu ay servis kârı (KDV hariç)</div><div class="v" style="color:${kr>=0?"var(--ok)":"var(--bad)"}">${TL(kr)}</div></div>`:""}</div>
     <div class="grid2" style="margin-bottom:16px"><div class="card"><h2>Açık iş emirleri <span class="sub">duruma göre</span></h2>${durL.map(([d,k])=>barSatir(pill(d),k,dMax,k)).join("")||`<div class="empty">Açık iş emri yok.</div>`}</div>
-    <div class="card"><h2>Teslim bekleyen araçlar <span class="sub">${tes.length}</span></h2><div class="list">${tes.slice(0,8).map(isRow).join("")||`<div class="empty">Teslim bekleyen araç yok.</div>`}</div></div></div>`);
+    <div class="card"><h2>Teslim bekleyen araçlar <span class="sub">${tes.length}</span></h2><div class="list">${tes.slice(0,8).map(isRow).join("")||`<div class="empty">Teslim bekleyen araç yok.</div>`}</div></div>
+    <div class="card"><h2>Usta bazlı iş yükü <span class="sub">açık işler</span></h2>${yukL.map(([k,v])=>barSatir(esc(k),v.n,yMax,v.n+(v.isl?` <span class="muted">(${v.isl} işlemde)</span>`:""))).join("")||`<div class="empty">Açık iş yok.</div>`}</div></div>`);
   }
   if(izin("satis")){
     const sa=list("satislar").filter(z=>!z.iptal), bug=sa.filter(z=>(z.tarih||0)>=bg), ay=sa.filter(z=>(z.tarih||0)>=ab&&(z.tarih||0)<ae);
@@ -738,18 +751,21 @@ function panelFinans(){
     ${vade?`<div class="card"><h2>Vadesi geçen cariler <span class="sub">${vade.length}</span></h2>${vade.length?`<div class="tw"><table><thead><tr><th>Cari</th><th class="n">Geçen</th><th class="n">Gün</th></tr></thead><tbody>${vade.slice(0,8).map(x=>`<tr><td>${esc(x.ad)}</td><td class="n">${TL(x.gecen)}</td><td class="n">${x.gun==null?"-":x.gun}</td></tr>`).join("")}</tbody></table></div>${vade.length>8?`<p style="margin:8px 0 0"><a href="#musteriler" data-act="vadeGit">Tümünü gör</a></p>`:""}`:`<div class="empty">Vadesi geçen cari yok.</div>`}</div>`:""}
   </div>`;
 }
+function benimKartHTML(){ const L=list("isemirleri").filter(r=>benimMi(r)&&!ACIK_DEGIL.includes(r.durum)).sort((a,b)=>(a.giris||0)-(b.giris||0));
+  return `<div class="card" style="margin-bottom:16px"><h2>Benim işlerim <span class="sub">${esc(benimAdim())} · ${L.length} açık iş</span></h2><div class="list">${L.slice(0,10).map(isRow).join("")||`<div class="empty">Size atanmış açık iş yok.</div>`}</div></div>`; }
 V.panel=()=>{
   const L=PANEL_SEK(); let s=UI.panelSek||"genel"; if(!L.some(x=>x[0]===s)) s="genel";
   return `<div class="top"><h1>Panel</h1></div>
   <div class="toolbar chips panel-sek" role="tablist">${L.map(([k,t])=>`<button class="chip ${s===k?"on":""}" role="tab" aria-selected="${s===k}" data-act="panelSek" data-v="${k}">${t}</button>`).join("")}</div>
   ${panelHizli()}${panelUyari()}
-  ${s==="operasyon"?panelOperasyon():s==="finans"?panelFinans():(FIN()?satisGrafikKart():"")+panelGenel()}`;
+  ${s==="operasyon"?panelOperasyon():s==="finans"?panelFinans():(benimAdim()?benimKartHTML():"")+(FIN()?satisGrafikKart():"")+panelGenel()}`;
 };
 
 V.isemirleri=()=>{
   const q=low(UI.q.isemirleri).trim(), qp=plakaKey(UI.q.isemirleri);
   let rs=list("isemirleri");
   if(UI.durum==="Açık") rs=rs.filter(r=>!ACIK_DEGIL.includes(r.durum)); else if(UI.durum!=="Tümü") rs=rs.filter(r=>r.durum===UI.durum);
+  if(benimFiltre()) rs=rs.filter(benimMi);
   if(q) rs=rs.filter(r=>low([r.no,r.musteriAd,r.musteriTel,r.marka,r.model,r.teknisyen,r.sikayet].join(" ")).includes(q)||(qp&&plakaKey(r.plaka).includes(qp)));
   rs.sort((a,b)=>(b.giris||0)-(a.giris||0));
   const chips=["Açık",...DURUMLAR,"Tümü"].map(d=>`<button class="chip ${UI.durum===d?"on":""}" data-act="durumF" data-v="${esc(d)}">${esc(d)}</button>`).join("");
@@ -757,13 +773,14 @@ V.isemirleri=()=>{
   const ust=`<div class="top"><h1>İş Emirleri</h1><div class="toolbar" style="margin:0">${gor}<button class="btn gizle-mobil" data-act="csvIs">Excel'e aktar (CSV)</button><button class="btn pri" data-act="isYeni">Yeni iş emri</button></div></div>
   <div class="toolbar"><input id="q-is" class="search" data-q="isemirleri" placeholder="Plaka, müşteri, telefon, iş emri no ara" value="${esc(UI.q.isemirleri)}"></div>`;
   if(UI.isGorunum==="pano") return ust+panoHTML(q,qp);
-  return ust+`<div class="toolbar chips">${chips}</div>
+  const benim=benimAdim()?`<button class="chip ${benimFiltre()?"on":""}" data-act="benimF">Benim işlerim (${list("isemirleri").filter(r=>benimMi(r)&&!ACIK_DEGIL.includes(r.durum)).length})</button>`:"";
+  return ust+`<div class="toolbar chips">${benim}${chips}</div>
   <div class="card"><div class="list">${rs.slice(0,300).map(isRow).join("")||`<div class="empty">Bu filtrede iş emri yok.</div>`}</div></div>`;
 };
 
 function panoHTML(q,qp){
   const bg=gunBasi(Date.now());
-  let rs=list("isemirleri").filter(r=>r.durum!=="İptal"&&(r.durum!=="Teslim Edildi"||(r.teslim||0)>=bg));
+  let rs=list("isemirleri").filter(r=>r.durum!=="İptal"&&(r.durum!=="Teslim Edildi"||(r.teslim||0)>=bg)); if(benimFiltre()) rs=rs.filter(benimMi);
   if(q) rs=rs.filter(r=>low([r.no,r.musteriAd,r.musteriTel,r.marka,r.model,r.teknisyen].join(" ")).includes(q)||(qp&&plakaKey(r.plaka).includes(qp)));
   const kol=DURUMLAR.filter(d=>d!=="İptal");
   return `<p class="muted" style="margin:0 0 10px;font-size:13px">Kartı sürükleyip başka sütuna bırakın ya da kartın üzerindeki listeden durum seçin. "Teslim Edildi" sütununda yalnızca bugün teslim edilenler görünür.</p>
@@ -1227,7 +1244,7 @@ function sifreHTML(){ return `<div class="hd"><h2>Şifre değiştir</h2><button 
 function kullaniciHTML(){
   const L=((AY.kullanicilar||{}).liste||[]);
   return `<div class="card" style="margin-bottom:16px" id="kullanicilar"><h2>Kullanıcılar <span class="sub">her kişi kendi e-postası ve şifresiyle girer</span></h2>
-  ${L.length?`<div class="tw"><table><thead><tr><th>Ad</th><th>E-posta</th><th>Rol</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td>${esc(k.ad||"")}</td><td>${esc(k.eposta)}</td><td><select data-kulrol="${esc(k.eposta)}" style="width:auto"${k.eposta===String(KULLANICI.eposta).toLowerCase()?" disabled":""}>${["yonetici","usta","kasiyer"].map(r=>`<option value="${r}"${k.rol===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></td><td class="right">${k.eposta===String(KULLANICI.eposta).toLowerCase()?`<span class="muted">siz</span>`:`${k.rol!=="yonetici"?`<button class="btn sm" data-act="izinAc" data-v="${esc(k.eposta)}">İzinler</button> `:""}<button class="btn sm danger" data-act="kulCikar" data-v="${esc(k.eposta)}">Çıkar</button>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı kaydı yok. Kullanıcı listesi boşsa hiçbir oturuma yönetici yetkisi verilmez. İlk yönetici güvenli kurulum işlemiyle tanımlanmalıdır.</p>`}
+  ${L.length?`<div class="tw"><table><thead><tr><th>Ad</th><th>E-posta</th><th>Rol</th><th>Usta adı</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td>${esc(k.ad||"")}</td><td>${esc(k.eposta)}</td><td><select data-kulrol="${esc(k.eposta)}" style="width:auto"${k.eposta===String(KULLANICI.eposta).toLowerCase()?" disabled":""}>${["yonetici","usta","kasiyer"].map(r=>`<option value="${r}"${k.rol===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></td><td><select data-kultek="${esc(k.eposta)}" style="width:auto" aria-label="Usta adı"><option value="">—</option>${teknisyenler().map(x=>`<option${((S.ayarlar.ustaEslesme||{})[low(k.eposta)]||"")===x?" selected":""}>${esc(x)}</option>`).join("")}</select></td><td class="right">${k.eposta===String(KULLANICI.eposta).toLowerCase()?`<span class="muted">siz</span>`:`${k.rol!=="yonetici"?`<button class="btn sm" data-act="izinAc" data-v="${esc(k.eposta)}">İzinler</button> `:""}<button class="btn sm danger" data-act="kulCikar" data-v="${esc(k.eposta)}">Çıkar</button>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı kaydı yok. Kullanıcı listesi boşsa hiçbir oturuma yönetici yetkisi verilmez. İlk yönetici güvenli kurulum işlemiyle tanımlanmalıdır.</p>`}
   <div class="sec" id="oturum-kimlik-kontrol"><h3>Hesap sahipliği doğrulaması</h3>
     <p class="muted" style="font-size:13px">Açık oturum, Supabase Auth sunucusundan yeniden sorgulanır. Şifre veya oturum anahtarı gösterilmez; hiçbir rol değişikliği yapılmaz.</p>
     <button class="btn" data-act="oturumKimlikDogrula">Açık oturumu teknik olarak doğrula</button>
@@ -1520,7 +1537,7 @@ V.ayarlar=()=>{const A=S.ayarlar;
     <label class="f" style="margin-top:10px">Adres<textarea id="a-adres" data-a="adres">${esc(A.adres||"")}</textarea></label>
   </div>
   <div class="card" style="margin-top:16px"><h2>Servis ayarları</h2>
-    <div class="fg">${f("teknisyenler","Teknisyenler (virgülle ayırın)")}${f("depolar","Depolar (virgülle ayırın)")}${f("onek","İş emri no öneki","SRV")}${f("primOrani","Usta primi (işçiliğin %'si)","örn. 10")}${f("iskontoSiniri","Satışta iskonto sınırı (%) — aşılırsa uyarı","örn. 10")}${f("vadeGun","Vadesiz satışlarda varsayılan vade (gün)","30")}</div>
+    <div class="fg">${f("teknisyenler","Teknisyenler (virgülle ayırın)")}${f("depolar","Depolar (virgülle ayırın)")}${f("onek","İş emri no öneki","SRV")}${f("primOrani","Usta primi (işçiliğin %'si)","örn. 10")}${f("iskontoSiniri","Satışta iskonto sınırı (%) — aşılırsa uyarı","örn. 10")}${f("garantiParcaAy","Parça garantisi (ay)","12")}${f("garantiIscilikAy","İşçilik garantisi (ay)","6")}${f("kkMaddeler","Kalite kontrol maddeleri (virgülle ayırın)","")}${f("vadeGun","Vadesiz satışlarda varsayılan vade (gün)","30")}</div>
     <label class="f" style="margin-top:10px">Tedarikçi siteleri (her satıra "Ad|adres")<textarea id="a-tedsite" data-a="tedarikciSiteleri" rows="6" style="font-family:monospace;font-size:13px">${esc(A.tedarikciSiteleri||SITE_VAR)}</textarea></label>
     <label class="f" style="margin-top:10px">WhatsApp durum mesajı <span style="font-weight:400">{musteri} {plaka} {durum} {tutar} {no} {firma} {tel}</span><textarea id="a-sablon" data-a="sablon">${esc(A.sablon||"")}</textarea></label>
     <label class="f" style="margin-top:10px">WhatsApp bakım hatırlatma <span style="font-weight:400">{musteri} {plaka} {tarih} {km} {firma} {tel}</span><textarea id="a-bakim" data-a="bakimSablon">${esc(A.bakimSablon||"")}</textarea></label>
@@ -1691,7 +1708,7 @@ function isFormHTML(){
     ${sasiAlanHTML("f-sasi",'data-f="sasi"',f.sasi)}${inp("km","Kilometre",{im:"numeric"})}
     <label class="f">Yakıt seviyesi<select id="f-yakit" data-f="yakit">${opt(YAKIT,f.yakit)}</select></label>
   </div>
-  ${isAracOzetHTML()}
+  ${isAracOzetHTML()}${garantiUyariHTML()}
   <datalist id="dl-plaka">${list("araclar").map(a=>`<option value="${esc(plakaFmt(a.plaka))}">${esc((S.musteriler[a.musteriId]||{}).ad||"")}</option>`).join("")}</datalist>
   <datalist id="dl-musad">${list("musteriler").map(x=>`<option value="${esc(x.ad)}">${esc(x.tel||"")}</option>`).join("")}</datalist>
   <div style="margin-top:10px"><div class="muted" style="font-size:13px;font-weight:600;margin-bottom:6px">Araçla teslim alınanlar</div><div class="checks">${TESLIM_ALINAN.map((t,i)=>`<label><input type="checkbox" id="f-ta-${i}" data-ta="${esc(t)}" ${(f.teslimAlinan||[]).includes(t)?"checked":""}>${esc(t)}</label>`).join("")}</div></div>
@@ -1728,6 +1745,8 @@ function isFormHTML(){
     ${inp("dis.ucret","Dış servis ücreti (₺)",{im:"decimal",val:f.dis.ucret})}
     ${inp("dis.not","Not",{val:f.dis.not})}
   </div></div>
+  ${kkHTML()}
+  ${(()=>{ const g=garantiBitis(F); return g&&(g.parca||g.iscilik)?`<p class="muted" style="font-size:13px">Garanti: ${g.parca?"parça "+tarih(g.parca)+"'e kadar":""}${g.parca&&g.iscilik?" · ":""}${g.iscilik?"işçilik "+tarih(g.iscilik)+"'e kadar":""}</p>`:""; })()}
   <div class="sec"><h3>Periyodik bakım</h3><div class="fg">
     ${inp("sonrakiBakimTarih","Sonraki bakım tarihi",{type:"date",val:dInput(f.sonrakiBakimTarih)})}
     ${inp("sonrakiBakimKm","Sonraki bakım km",{im:"numeric"})}
@@ -1735,7 +1754,7 @@ function isFormHTML(){
   </div></div>
   </div>
   <div class="actions"><div class="l">
-    ${f.id?`<button class="btn" data-act="fisIndir">Fiş / teslim formu yazdır</button><button class="btn" data-act="etiketIndir">Barkod etiketi yazdır</button><span id="f-wa">${waLink(f.musteriTel,sablonDoldur(S.ayarlar.sablon,{musteri:f.musteriAd,plaka:plakaFmt(f.plaka),durum:f.durum,tutar:TL(h.genel),no:f.no}),"WhatsApp ile bildir")}</span><button class="btn danger sil-only" data-act="isSil">Sil</button>`:""}
+    ${f.id?`<button class="btn" data-act="fisIndir">Fiş / teslim formu yazdır</button><button class="btn" data-act="kabulFormu">Araç kabul formu</button><button class="btn" data-act="etiketIndir">Barkod etiketi yazdır</button><span id="f-wa">${waLink(f.musteriTel,sablonDoldur(S.ayarlar.sablon,{musteri:f.musteriAd,plaka:plakaFmt(f.plaka),durum:f.durum,tutar:TL(h.genel),no:f.no}),"WhatsApp ile bildir")}</span><button class="btn danger sil-only" data-act="isSil">Sil</button>`:""}
   </div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="isKaydet">Kaydet</button></div>`;
 }
 /* ---------- Alışlar ve tedarikçiler ---------- */
@@ -2116,7 +2135,9 @@ async function isKaydetVeri(f,hizli){
     }
     if(!f.id){ f.id=uid(); f.no=yeniNo("isemirleri",onek()); f.olusturma=Date.now(); }
     if(KAPALI.includes(f.durum)&&!f.kapanis) f.kapanis=Date.now();
-    if(!KAPALI.includes(f.durum)) f.kapanis=null;
+    if(!KAPALI.includes(f.durum)){ f.kapanis=null; delete f.garanti; }
+    else if(!f.garanti){ const g=garantiBitis(Object.assign({},f,{garanti:null})); if(g) f.garanti=g; }
+    if(f.durum==="Onay Bekliyor"&&!f.teklifToken) f.teklifToken=tokenUret();
     if(f.durum==="Teslim Edildi"&&!f.teslim) f.teslim=Date.now();
     f.indirim=num(f.indirim); f.kalemler=f.kalemler.map(k=>Object.assign({},k,{adet:num(k.adet),fiyat:num(k.fiyat),kdv:num(k.kdv)}));
     await stokEtkisiUygula(f,"is");
@@ -2128,6 +2149,7 @@ async function isKaydetVeri(f,hizli){
 async function isKaydet(){
   const f=F;
   { const es=f.id&&S.isemirleri[f.id]; if((f.durum==="İptal")!==((es&&es.durum)==="İptal")){ if(!YON()){ toast("İptal için yönetici yetkisi gerekir"); return; } if(es&&es.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } } if(!plakaKey(f.plaka)){ toast("Plaka girin"); isSekmeSec("arac"); const el=$("#f-plaka"); if(el) el.focus(); return; }
+  { const es=f.id&&S.isemirleri[f.id]; if(f.durum==="Tamamlandı"&&(!es||es.durum!=="Tamamlandı")&&!kkTam(f)){ const k=kkSay(f); if(!await onay(`Kalite kontrol tamamlanmadı (${k.ok}/${k.top}). İş emri yine de "Tamamlandı" yapılsın mı?`,"Yine de tamamla")) return; } }
   const btn=document.querySelector('[data-act="isKaydet"]'); if(btn){btn.disabled=true;btn.textContent="Kaydediliyor…";}
   try{ const kayit=await isKaydetVeri(f,false); toast(`${f.no} kaydedildi`); F=JSON.parse(JSON.stringify(kayit)); modalCiz(); render(); }
   catch(e){ toast(hataMesaj(e)); if(btn){btn.disabled=false;btn.textContent="Kaydet";} }
@@ -2141,10 +2163,13 @@ async function durumDegistir(id,durum){
   const kalan=r2(hesap(f.kalemler,f.indirim).genel-odenen(f));
   if(durum==="Teslim Edildi"&&kalan>0&&!await onay(`${plakaFmt(f.plaka)} için ${TL(kalan)} tahsil edilmedi. Araç yine de teslim edildi olarak işaretlensin mi? (Kalan tutar müşteri carisine borç yazılır.)`,"Teslim et")){ render(); return; }
   if(durum==="İptal"&&!await onay(`${f.no} iptal edilsin mi? Stoktan düşülen parçalar depoya geri eklenir.`,"İptal et")){ render(); return; }
+  if(durum==="Tamamlandı"&&!kkTam(f)){ const k=kkSay(f); if(!await onay(`${plakaFmt(f.plaka)}: kalite kontrol tamamlanmadı (${k.ok}/${k.top}). Yine de "Tamamlandı" yapılsın mı?`,"Yine de tamamla")){ render(); return; } }
   f.durum=durum;
   if(durum==="Tamamlandı"&&!f.teklifToken) f.teklifToken=tokenUret();
   try{ await isKaydetVeri(f,true); toast(`${plakaFmt(f.plaka)}: ${durum}`); render(); }catch(e){ toast(hataMesaj(e)); render(); return; }
   const tl=telKey(f.musteriTel);
+  if(durum==="Onay Bekliyor"&&tl.length>=10&&(f.kalemler||[]).length&&await onay(`${plakaFmt(f.plaka)} için teklif müşteriye WhatsApp'tan gönderilsin mi? Müşteri onay verince iş emri kendiliğinden "İşlemde" olur.`,"WhatsApp'ı aç")){ const r=S.isemirleri[f.id]||f;
+    window.open("https://wa.me/90"+tl+"?text="+encodeURIComponent(`Sayın ${r.musteriAd||"müşterimiz"}, ${plakaFmt(r.plaka)} plakalı aracınız için servis teklifimiz hazır (${TL(hesap(r.kalemler,r.indirim).genel)}). Detayları görüp onayınızı bu linkten verebilirsiniz: ${teklifLink(r)} — ${S.ayarlar.firma||""}`),"_blank","noopener"); return; }
   if(durum==="Tamamlandı"&&tl.length>=10&&await onay(`${plakaFmt(f.plaka)} hazır. Müşteriye "aracınız hazır" WhatsApp mesajı gönderilsin mi?`,"WhatsApp'ı aç"))
     window.open("https://wa.me/90"+tl+"?text="+encodeURIComponent(isMesaj("hazirSablon",f)),"_blank","noopener");
 }
@@ -2228,6 +2253,52 @@ function barkodSVG(text,opts){
   catch(e){ return `<div style="font:700 16px monospace">${esc(text)}</div>`; }
 }
 const FIS_CSS=`.fs{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;max-width:760px;margin:0 auto}.fs h1{font:700 20px Arial;margin:0}.fs .fhd{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}.fs .bx{border:1px solid #999;padding:8px;border-radius:4px}.fs .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.fs table{width:100%;border-collapse:collapse;margin:8px 0}.fs th,.fs td{border:1px solid #bbb;padding:4px 6px;text-align:left}.fs th{background:#eee;font-size:11px}.fs .n{text-align:right}.fs .tt{margin-left:auto;width:280px}.fs .tt td{border:0;padding:2px 6px}.fs .big td{font-weight:700;font-size:15px;border-top:2px solid #111}.fs .lbl{color:#555;font-size:11px}.fs .imza{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:30px}.fs .imza div{border-top:1px solid #111;padding-top:4px;text-align:center}.fs .sart{font-size:10px;color:#444;margin-top:12px}`;
+/* ---------- Servis yönetimi: kalite kontrol, garanti, usta eşleşmesi, kabul formu, QR ---------- */
+const kkMaddeler=()=>String(S.ayarlar.kkMaddeler||"").split(",").map(s=>s.trim()).filter(Boolean);
+const kkSay=r=>{ const L=kkMaddeler(), m=new Set(((r&&r.kk)||{}).m||[]); return {top:L.length,ok:L.filter(x=>m.has(x)).length}; };
+const kkOzet=r=>{ const s=kkSay(r), kk=(r&&r.kk)||{}; return `${s.ok}/${s.top}${kk.kim&&s.ok===s.top?" · "+esc(kk.kim)+" · "+tarihSaat(kk.t):""}`; };
+const kkTam=r=>{ const k=kkSay(r); return !k.top||k.ok===k.top; };
+function kkHTML(){
+  const L=kkMaddeler(); if(!L.length) return "";
+  const kk=F.kk||{}, m=new Set(kk.m||[]), s=kkSay(F);
+  return `<div class="sec" id="f-kk"><h3>Kalite kontrol <span class="muted" style="font:500 14px var(--body)" id="f-kk-say">${kkOzet(F)}</span></h3>
+  <div class="checks">${L.map((x,i)=>`<label><input type="checkbox" id="f-kk-${i}" data-kk="${esc(x)}" ${m.has(x)?"checked":""}>${esc(x)}</label>`).join("")}</div>
+  <p class="muted" style="font-size:13px;margin:6px 0 0">Araç "Tamamlandı" yapılmadan önce işaretlenir. Maddeler Ayarlar'dan değiştirilir.</p></div>`;
+}
+const ayEkle=(t,n)=>{ const d=new Date(t); d.setMonth(d.getMonth()+n); return d.getTime(); };
+function garantiBitis(r){
+  if(!KAPALI.includes(r.durum)||!r.kapanis) return null;
+  if(r.garanti) return r.garanti;
+  const p=num(S.ayarlar.garantiParcaAy), i=num(S.ayarlar.garantiIscilikAy);
+  return {parca:p>0?ayEkle(r.kapanis,p):null,iscilik:i>0?ayEkle(r.kapanis,i):null};
+}
+function garantidekiIsler(plaka,haric){
+  const k=plakaKey(plaka), now=Date.now(); if(!k) return [];
+  return list("isemirleri").filter(r=>r.id!==haric&&plakaKey(r.plaka)===k).map(r=>({r,g:garantiBitis(r)})).filter(x=>x.g&&((x.g.parca||0)>now||(x.g.iscilik||0)>now)).sort((a,b)=>(b.r.kapanis||0)-(a.r.kapanis||0));
+}
+function garantiUyariHTML(){
+  const L=garantidekiIsler(F.plaka,F.id); if(!L.length) return "";
+  return `<div class="banner warn" style="margin:10px 0 0"><b>Bu araçta garantisi süren ${L.length} iş var.</b> Aynı arıza için geldiyse ücretlendirmeden önce kontrol edin.
+  ${L.slice(0,4).map(({r,g})=>`<div style="margin-top:6px;font-weight:400">${esc(r.no)} · ${tarih(r.kapanis)}${g.parca&&g.parca>Date.now()?" · parça garantisi "+tarih(g.parca)+"'e kadar":""}${g.iscilik&&g.iscilik>Date.now()?" · işçilik garantisi "+tarih(g.iscilik)+"'e kadar":""}${r.tespit?" · "+esc(String(r.tespit).slice(0,80)):""}</div>`).join("")}</div>`;
+}
+const benimAdim=()=>{ const e=low(String((KULLANICI&&KULLANICI.eposta)||"").trim()); return e?((S.ayarlar.ustaEslesme||{})[e]||""):""; };
+const benimMi=r=>{ const a=benimAdim(); return !!a&&low(String(r.teknisyen||"").trim())===low(a); };
+const benimFiltre=()=>!!benimAdim()&&(UI.benim===undefined?ROL==="usta":UI.benim);
+function qrSVG(text,hucre){ try{ if(!window.qrcode||!text) return ""; const q=window.qrcode(0,"M"); q.addData(text); q.make(); return q.createSvgTag({cellSize:hucre||3,margin:0}); }catch(e){ return ""; } }
+function kabulDoc(r){
+  const A=S.ayarlar, sat=(l,v)=>v?`<div><span class="lbl">${l}:</span> ${esc(v)}</div>`:"", qr=r.teklifToken?qrSVG(teklifLink(r),3):"";
+  return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${esc(r.no)} kabul</title><style>body{margin:16px}@page{size:A4;margin:12mm}${FIS_CSS}.kutu{border:1px solid #999;min-height:70px;padding:6px;margin-bottom:8px}.qr{display:flex;gap:10px;align-items:center;font-size:12px}</style></head><body><div class="fs">
+  <div class="fhd"><div><h1>${esc(A.firma)}</h1><div>${esc(A.adres||"")}</div><div>${esc(A.tel||"")}</div></div><div style="text-align:right"><b style="font-size:15px">ARAÇ KABUL FORMU</b><div>${barkodSVG(r.no)}</div><div>Kabul: ${tarihSaat(r.giris)}</div></div></div>
+  <div class="g2"><div class="bx"><b>Müşteri</b>${sat("Ad",r.musteriAd)}${sat("Telefon",r.musteriTel)}</div>
+  <div class="bx"><b>Araç</b>${sat("Plaka",plakaFmt(r.plaka))}${sat("Marka/Model",[r.marka,r.model,r.yil].filter(Boolean).join(" "))}${sat("Şasi",r.sasi)}${sat("KM",r.km)}${sat("Yakıt",r.yakit)}</div></div>
+  <div class="g2"><div class="bx">${sat("Sorumlu usta",r.teknisyen)}${sat("Tahmini teslim",tarihSaat(r.tahminiTeslim))}${sat("Depo",r.depo)}</div><div class="bx">${sat("Teslim alınanlar",(r.teslimAlinan||[]).join(", ")||"-")}</div></div>
+  <div class="bx" style="margin-bottom:8px"><b>Müşteri şikâyeti</b><div class="kutu">${esc(r.sikayet||"")}</div></div>
+  <div class="bx" style="margin-bottom:8px"><b>Araç genel durumu, hasar, çizik, eksik</b><div class="kutu">${esc(r.hasarNot||"")}</div></div>
+  ${qr?`<div class="qr">${qr}<div>Aracınızın durumunu ve teklifimizi bu kodu telefonunuzla okutarak takip edebilirsiniz.</div></div>`:""}
+  <div class="sart">Müşteri, yukarıdaki bilgilerin doğru olduğunu ve onayı alınmadan ücretli işlem yapılmayacağını kabul eder. ${esc(A.sartlar||"")}</div>
+  <div class="imza"><div>Aracı teslim eden (müşteri)</div><div>Teslim alan (servis)</div></div></div>
+  <script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>`;
+}
 function fisBody(r,tip){
   const A=S.ayarlar, h=hesap(r.kalemler,r.indirim), od=odenen(r), is=tip==="is";
   const sat=(l,v)=>v?`<div><span class="lbl">${l}:</span> ${esc(v)}</div>`:"";
@@ -2237,7 +2308,8 @@ function fisBody(r,tip){
   <div class="bx"><b>Araç</b>${sat("Plaka",plakaFmt(r.plaka))}${sat("Marka/Model",[r.marka,r.model,r.yil].filter(Boolean).join(" "))}${sat("Şasi",r.sasi)}${sat("KM",r.km)}${sat("Yakıt",r.yakit)}</div></div>
   <div class="g2"><div class="bx">${sat("Durum",r.durum)}${sat("Teknisyen",r.teknisyen)}${sat("Tahmini teslim",tarihSaat(r.tahminiTeslim))}${sat("Teslim",tarihSaat(r.teslim))}</div>
   <div class="bx">${sat("Teslim alınanlar",(r.teslimAlinan||[]).join(", "))}${sat("Hasar notu",r.hasarNot)}</div></div>
-  ${r.sikayet?`<div class="bx" style="margin-bottom:8px">${sat("Şikayet",r.sikayet)}</div>`:""}${r.tespit?`<div class="bx" style="margin-bottom:8px">${sat("Yapılan işlem",r.tespit)}</div>`:""}`
+  ${r.sikayet?`<div class="bx" style="margin-bottom:8px">${sat("Şikayet",r.sikayet)}</div>`:""}${r.tespit?`<div class="bx" style="margin-bottom:8px">${sat("Yapılan işlem",r.tespit)}</div>`:""}
+  ${(()=>{ const g=garantiBitis(r), k=kkSay(r), kk=r.kk||{}; const qr=r.teklifToken?qrSVG(teklifLink(r),2):""; return (g&&(g.parca||g.iscilik))||(k.top&&k.ok)||qr?`<div class="g2"><div class="bx">${g&&g.parca?sat("Parça garantisi",tarih(g.parca)+" tarihine kadar"):""}${g&&g.iscilik?sat("İşçilik garantisi",tarih(g.iscilik)+" tarihine kadar"):""}${k.top&&k.ok?sat("Kalite kontrol",k.ok+"/"+k.top+(kk.kim?" · "+kk.kim:"")):""}</div><div class="bx" style="display:flex;gap:8px;align-items:center">${qr}${qr?`<div style="font-size:11px">Servis geçmişi ve durum</div>`:""}</div></div>`:""; })()}`
   :`<div class="bx" style="margin-bottom:8px">${sat("Müşteri",r.musteriAd||"Perakende müşteri")}${sat("Depo",r.depo)}</div>`}
   ${(r.kalemler||[]).length?`<table><thead><tr><th>Tür</th><th>Kod</th><th>Açıklama</th><th class="n">Adet</th><th class="n">Birim fiyat</th><th class="n">KDV</th><th class="n">Tutar</th></tr></thead><tbody>${r.kalemler.map(k=>`<tr><td>${k.tip==="parca"?"Parça":"İşçilik"}</td><td>${esc(k.kod||"")}</td><td>${esc(k.ad)}</td><td class="n">${esc(k.adet)}</td><td class="n">${TL(k.fiyat)}</td><td class="n">%${esc(k.kdv)}</td><td class="n">${TL(num(k.adet)*num(k.fiyat))}</td></tr>`).join("")}</tbody></table>`:""}
   <table class="tt"><tbody><tr><td>Ara toplam</td><td class="n">${TL(h.ara)}</td></tr>${h.indirim?`<tr><td>İndirim</td><td class="n">-${TL(h.indirim)}</td></tr>`:""}<tr><td>KDV hariç</td><td class="n">${TL(h.matrah)}</td></tr><tr><td>KDV</td><td class="n">${TL(h.kdv)}</td></tr><tr class="big"><td>TOPLAM</td><td class="n">${TL(h.genel)}</td></tr><tr><td>Ödenen</td><td class="n">${TL(od)}</td></tr><tr><td>Kalan</td><td class="n">${TL(h.genel-od)}</td></tr></tbody></table>
@@ -2516,6 +2588,10 @@ const ACT={
   isSil:async()=>{ { const x=S.isemirleri[F.id]; if(x&&x.bhGuid){ toast("BizimHesap'a gönderilmiş iş emri silinemez; durumunu İptal yapın."); return; } } if(!await onay(`${F.no} silinsin mi? Stoktan düşülen parçalar depoya geri eklenir.`,"Sil")) return;
     try{ const r=S.isemirleri[F.id]; if(r){ const c=JSON.parse(JSON.stringify(r)); await stokEtkisiUygula(c,"is",true); } await del("isemirleri",F.id); toast("İş emri silindi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   fisIndir:()=>{ const tip=M==="satis"?"satis":"is", r=tip==="is"?(S.isemirleri[F.id]||F):F; yazdir(fisDoc(r,tip)); },
+  benimF:()=>{ UI.benim=!benimFiltre(); render(); },
+  kabulFormu:async(d,el)=>{ let r=S.isemirleri[F.id]; if(!r){ toast("Önce kaydedin"); return; }
+    if(!r.teklifToken){ try{ const f=JSON.parse(JSON.stringify(r)); f.teklifToken=tokenUret(); await isKaydetVeri(f,true); r=S.isemirleri[F.id]||f; F.teklifToken=r.teklifToken; }catch(e){ toast(hataMesaj(e)); return; } }
+    yazdir(kabulDoc(r)); },
   etiketIndir:()=>{ const r=S.isemirleri[F.id]||F; yazdir(etiketDoc(r)); },
   fisGeri:()=>{ M=FISR.geri; modalCiz(); },
   aracAc:d=>{ const a=S.araclar[d.id]; if(!a) return; F=JSON.parse(JSON.stringify(a)); M="arac"; modalCiz(); },
@@ -2689,6 +2765,8 @@ document.addEventListener("change",e=>{
   if(d.tyon!==undefined){ const k=$("#t-od-kasa-k"); if(k) k.innerHTML=kasaSecHTML("t-od-kasa","",t.value); return; }
   if(M==="alis"&&t.id==="al-ted"&&F){ modalCiz(); return; }
   if(d.kulrol){ kulIslem({islem:"rol",eposta:d.kulrol,rol:t.value}).then(()=>{toast("Rol güncellendi");render();}).catch(err=>{toast(err.message);render();}); return; }
+  if(d.kk!==undefined&&F){ const kk=F.kk||{m:[]}, m=new Set(kk.m||[]); t.checked?m.add(d.kk):m.delete(d.kk); F.kk={m:[...m],kim:(KULLANICI&&(KULLANICI.ad||KULLANICI.eposta))||"",t:Date.now()}; const el=$("#f-kk-say"); if(el) el.innerHTML=kkOzet(F); return; }
+  if(d.kultek!==undefined){ (async()=>{ try{ const A=Object.assign({},S.ayarlar), E=Object.assign({},A.ustaEslesme||{}); if(t.value) E[low(d.kultek)]=t.value; else delete E[low(d.kultek)]; A.ustaEslesme=E; await put("ayarlar","genel",A); toast("Usta eşleşmesi kaydedildi"); }catch(err){ toast(hataMesaj(err)); render(); } })(); return; }
   if(d.ta!==undefined&&F){ const s=new Set(F.teslimAlinan||[]); t.checked?s.add(d.ta):s.delete(d.ta); F.teslimAlinan=[...s]; return; }
   if(d.f==="plaka"&&F){ F.plaka=plakaFmt(t.value); t.value=F.plaka; plakaDoldur(); return; }
   if(d.f==="musteriAd"&&F){ musteriDoldur(); return; }

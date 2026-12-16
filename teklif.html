@@ -56,11 +56,11 @@ a{color:var(--accent)}
   const plaka=p=>{const m=String(p||"").toUpperCase().replace(/\s+/g,"").match(/^(\d{2})([A-ZÇĞİÖŞÜ]{1,3})(\d{2,5})$/);return m?`${m[1]} ${m[2]} ${m[3]}`:String(p||"");};
   let V=null;
   const ADIM=[["Beklemede","Araç kabul edildi"],["İşlemde","İşlem yapılıyor"],["Tamamlandı","Aracınız hazır"],["Teslim Edildi","Teslim edildi"]];
-  const DURUM_MSG={"Beklemede":"Aracınız servisimize kabul edildi, sırası bekleniyor.","İşlemde":"Aracınız üzerinde çalışılıyor.","Parça Bekleniyor":"Aracınız için parça bekleniyor.","Dış Serviste":"Aracınızın bir işlemi anlaşmalı servisimizde yapılıyor.","Tamamlandı":"İşlemler tamamlandı, aracınızı teslim alabilirsiniz.","Teslim Edildi":"Aracınız teslim edildi. Bizi tercih ettiğiniz için teşekkür ederiz."};
+  const DURUM_MSG={"Beklemede":"Aracınız servisimize kabul edildi, sırası bekleniyor.","Arıza Tespit":"Aracınızın arıza tespiti yapılıyor.","Onay Bekliyor":"Teklifimiz hazır; işlemlere onayınızdan sonra başlanacak.","İşlemde":"Aracınız üzerinde çalışılıyor.","Parça Bekleniyor":"Aracınız için parça bekleniyor.","Dış Serviste":"Aracınızın bir işlemi anlaşmalı servisimizde yapılıyor.","Tamamlandı":"İşlemler tamamlandı, aracınızı teslim alabilirsiniz.","Teslim Edildi":"Aracınız teslim edildi. Bizi tercih ettiğiniz için teşekkür ederiz."};
   function durumHTML(){
     const G=V.durumGecmis||[], son=d=>{ const x=[...G].reverse().find(y=>y.d===d); return x?x.t:null; };
-    const sira=ADIM.map(a=>a[0]), d=V.durum==="Parça Bekleniyor"||V.durum==="Dış Serviste"?"İşlemde":V.durum, idx=sira.indexOf(d);
-    const ad=V.durum==="Parça Bekleniyor"?"Parça bekleniyor":V.durum==="Dış Serviste"?"Dış serviste":"";
+    const sira=ADIM.map(a=>a[0]), d=V.durum==="Parça Bekleniyor"||V.durum==="Dış Serviste"?"İşlemde":V.durum==="Arıza Tespit"||V.durum==="Onay Bekliyor"?"Beklemede":V.durum, idx=sira.indexOf(d);
+    const ad=V.durum==="Parça Bekleniyor"?"Parça bekleniyor":V.durum==="Dış Serviste"?"Dış serviste":V.durum==="Arıza Tespit"?"Arıza tespiti yapılıyor":V.durum==="Onay Bekliyor"?"Onayınız bekleniyor":"";
     return `<div class="card"><h2>Araç durumu</h2><div class="durum-buyuk">${esc(V.durum==="Tamamlandı"?"Aracınız hazır":V.durum==="Teslim Edildi"?"Teslim edildi":V.durum==="Beklemede"?"Kabul edildi":V.durum)}</div>
       <p class="muted" style="margin:0 0 8px">${esc(DURUM_MSG[V.durum]||"")}</p>
       ${ADIM.map((a,i)=>{ const t=i===0?(V.giris||son(a[0])):i===3?(V.teslim||son(a[0])):son(a[0]); const cls=i<idx?"ok":i===idx?(i===3?"ok":"su"):""; return `<div class="adim ${cls}"><div class="n"></div><div><div class="a">${esc(a[1])}${i===1&&ad&&i===idx?` · ${esc(ad)}`:""}</div>${t&&i<=idx?`<div class="z">${esc(tarih(t))}</div>`:""}</div></div>`; }).join("")}

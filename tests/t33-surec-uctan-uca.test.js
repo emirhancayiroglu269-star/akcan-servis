@@ -6,7 +6,7 @@ const w=dom.window; w.scrollTo=()=>{}; const errs=[]; w.addEventListener('error'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const out=[]; const ok=(ad,c,det)=>{ out.push((c?'OK  ':'HATA')+' '+ad+(det?' :: '+det:'')); };
 (async()=>{ await sleep(150); const T=w.__test,S=T.S,d=w.document,A=T.ACT;
- T.setRol('yonetici');
+ T.setRol('yonetici'); S.ayarlar.kkMaddeler=''; // kalite kontrol sorusu bu testin konusu değil (t60)
  const click=sel=>{const el=d.querySelector(sel); if(!el) throw new Error('yok '+sel); el.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));};
  const type=(sel,v,ev='input')=>{const el=d.querySelector(sel); if(!el) throw new Error('yok '+sel); el.value=v; el.dispatchEvent(new w.Event(ev,{bubbles:true}));};
  S.stok.P1={id:'P1',kod:'P-1',ad:'Yağ filtresi',tur:'urun',kdv:20,alis:100,satis:1234.56,miktar:{Sultanbeyli:5,Velibaba:3},kaynak:'BizimHesap',hareketler:[]};

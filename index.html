@@ -229,11 +229,11 @@ const DEF_AYAR={firma:"AKCAN GROUP OTOMOTİV",adres:"",tel:"",vergi:"",teknisyen
   randevuRedSablon:"Sayın {musteri}, {tarih} saat {saat} için randevu talebinizi maalesef karşılayamıyoruz. Size uygun başka bir saat için bizi arayabilirsiniz. {firma} {tel}",hatirlatmaSablon:"Sayın {musteri}, {firma} cari hesabınızda vadesi geçmiş {tutar} tutarında bakiye bulunmaktadır (en eski {gun} gün). Toplam bakiyeniz {bakiye}. Ödeme için bilginize sunarız. {tel}",
   bakimSablon:"Sayın {musteri}, {plaka} plakalı aracınızın periyodik bakım zamanı yaklaştı ({tarih}). Randevu için bize ulaşabilirsiniz. {firma} {tel}",
   sartlar:"Aracınız teslim alındığı andaki durumuyla kayda geçmiştir. Teslim tarihinden itibaren 30 gün içinde alınmayan araçlardan firmamız sorumlu değildir. Değişen parçalar talep edilmezse imha edilir."};
-const COLS=["musteriler","araclar","isemirleri","stok","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler","paketler"];
-const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"],["satis","Hızlı Satış"],["bhhareket","BizimHesap"],["kasa","Kasa"],["giderler","Giderler"],["alislar","Alışlar"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok"],["raporlar","Raporlar"],["ayarlar","Ayarlar"]];
+const COLS=["musteriler","araclar","isemirleri","stok","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler","paketler","personel"];
+const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"],["satis","Hızlı Satış"],["bhhareket","BizimHesap"],["kasa","Kasa"],["giderler","Giderler"],["personel","Personel"],["alislar","Alışlar"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok"],["raporlar","Raporlar"],["ayarlar","Ayarlar"]];
 
 /* ---------- durum ---------- */
-const S={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},bhhareket:{},maliyet:{},ayarlar:Object.assign({},DEF_AYAR)};
+const S={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},personel:{},bhhareket:{},maliyet:{},ayarlar:Object.assign({},DEF_AYAR)};
 let db=null, dl=null, mod="yukleniyor", yuklemeHata="", yuklenen=new Set();
 let view=hashView();
 const UI={q:{isemirleri:"",araclar:"",musteriler:"",stok:"",satis:"",bhhareket:""},bhAralik:"bugun",bhTip:"Tümü",kasaGun:"",kasaDepo:"Tümü",kasaSayim:"",kasaAcilis:"",kasaNot:"",giderAralik:"ay",giderKat:"Tümü",alisSekme:"fatura",alisAralik:"ay",randevuGun:"",durum:"Açık",stokF:"Tümü",
@@ -414,7 +414,7 @@ async function verileriYukle(){
     if(re) throw re;
     ROL=rl||"yok"; KULLANICI={eposta:(ud&&ud.user&&ud.user.email)||"",ad:"",rol:ROL};
     if(ROL==="yok"){ mod="giris"; $("#gbar").style.display="none"; $("#nav").innerHTML=""; $("#main").innerHTML=`<div class="card" style="max-width:420px;margin:40px auto"><h2>Yetki verilmemiş</h2><p>${esc(KULLANICI.eposta)} hesabına bu programda yetki tanımlanmamış. Yöneticinizden sizi Ayarlar → Kullanıcılar bölümünden eklemesini isteyin.</p><button class="btn" data-act="cikis">Çıkış yap</button></div>`; return; }
-    const o={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},bhhareket:{},maliyet:{},carigizli:{},ayarlar:{}};
+    const o={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},personel:{},bhhareket:{},maliyet:{},carigizli:{},ayarlar:{}};
     for(let from=0;;from+=1000){
       const {data,error}=await sb.from("docs").select("col,id,data").order("col").order("id").range(from,from+999);
       if(error) throw error;
@@ -1071,6 +1071,73 @@ async function masrafExcelAktar(dosya){
   }catch(e){ toast(e.message||String(e)); }
 }
 
+/* ---------- Personel (yalnız yönetici; maaş, avans, prim, kesinti, izin takibi — BizimHesap'a gönderilmez) ---------- */
+const PER_HAREKET=["Avans","Maaş ödemesi","Prim ödemesi","Ek ödeme","Kesinti"];
+const PER_IZIN=["Yıllık izin","Rapor","Mazeret","Ücretsiz izin"];
+const ayAnahtar=t=>{ const d=new Date(t); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); };
+const ayAralik=a=>{ const [y,m]=String(a).split("-").map(Number); return [new Date(y,m-1,1).getTime(),new Date(y,m,1).getTime()]; };
+const ayAdi=a=>{ const [y,m]=String(a).split("-").map(Number); return new Date(y,m-1,1).toLocaleDateString("tr-TR",{month:"long",year:"numeric"}); };
+function perPrim(p,a){ const ad=low(temizMetin(p.teknisyenAdi||p.ad)), [b,e]=ayAralik(a), oran=num(S.ayarlar.primOrani); let is=0,isc=0;
+  if(!ad) return {is,isc,prim:0};
+  for(const r of list("isemirleri")) if(KAPALI.includes(r.durum)&&r.kapanis>=b&&r.kapanis<e&&low(temizMetin(r.teknisyen))===ad){ is++; isc+=hesap(r.kalemler,r.indirim).iscilik; }
+  return {is,isc:r2(isc),prim:r2(isc*oran/100)}; }
+function perOzet(p,a){ const [b,e]=ayAralik(a), t={}; for(const k of PER_HAREKET) t[k]=0;
+  for(const h of p.hareketler||[]) if(h.t>=b&&h.t<e) t[h.tur]=r2((t[h.tur]||0)+num(h.tutar));
+  const maas=num(p.maas), odenen=t["Avans"]+t["Maaş ödemesi"]+t["Prim ödemesi"]+t["Ek ödeme"], pr=perPrim(p,a);
+  const izinGun=(p.izinler||[]).filter(z=>z.bas<e&&z.bit>=b).reduce((s,z)=>s+Math.max(0,Math.round((gunBasi(Math.min(z.bit,e-1))-gunBasi(Math.max(z.bas,b)))/86400000)+1),0);
+  return {maas,hak:r2(maas+t["Ek ödeme"]+t["Prim ödemesi"]-t["Kesinti"]),avans:t["Avans"],maasOdemesi:t["Maaş ödemesi"],primOdemesi:t["Prim ödemesi"],ek:t["Ek ödeme"],kesinti:t["Kesinti"],
+    kalan:r2(maas-t["Kesinti"]-t["Avans"]-t["Maaş ödemesi"]),odenen:r2(odenen),izinGun,prim:pr}; }
+function yillikIzin(p,yil){ return (p.izinler||[]).filter(z=>z.tur==="Yıllık izin"&&new Date(z.bas).getFullYear()===yil).reduce((s,z)=>s+(num(z.gun)||Math.round((z.bit-z.bas)/86400000)+1),0); }
+V.personel=()=>{
+  const a=UI.perAy||ayAnahtar(Date.now()), hepsi=list("personel").sort((x,y)=>String(x.ad).localeCompare(String(y.ad),"tr")), L=hepsi.filter(p=>UI.perTum||p.aktif!==false);
+  const O=L.map(p=>({p,o:perOzet(p,a)})), top=k=>O.reduce((s,x)=>s+num(x.o[k]),0);
+  return `<div class="top"><h1>Personel</h1><div class="toolbar" style="margin:0"><button class="btn pri" data-act="perYeni">Yeni personel</button></div></div>
+  <p class="muted" style="margin:-6px 0 12px">Maaş, avans, prim, kesinti ve izin takibi. Yalnız yönetici görür. Buradaki kayıtlar BizimHesap'a gönderilmez; maaş ödemesini BizimHesap'a gider olarak ayrıca girmeye devam edin.</p>
+  <div class="toolbar"><input type="month" id="per-ay" data-u="perAy" value="${esc(a)}" style="width:auto" aria-label="Ay"><span class="muted">${esc(ayAdi(a))}</span>
+    <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-act="perTum" ${UI.perTum?"checked":""}> Ayrılanları da göster</label></div>
+  <div class="tiles"><div class="tile hl"><div class="k">Aylık maaş toplamı (${L.filter(p=>p.aktif!==false).length} kişi)</div><div class="v">${TL(top("maas"))}</div></div>
+    <div class="tile"><div class="k">Bu ay verilen avans</div><div class="v">${TL(top("avans"))}</div></div>
+    <div class="tile"><div class="k">Bu ay ödenen (tümü)</div><div class="v">${TL(top("odenen"))}</div></div>
+    <div class="tile"><div class="k">Ödenecek kalan maaş</div><div class="v">${TL(O.reduce((s,x)=>s+Math.max(0,x.o.kalan),0))}</div></div></div>
+  <div class="card"><div class="list">${O.map(({p,o})=>`<div class="row" tabindex="0" data-act="perAc" data-id="${esc(p.id)}"><div class="lead" style="font-weight:700">${esc(p.ad)}</div>
+    <div class="main"><div class="t1">${esc(p.gorev||"-")}${p.aktif===false?' <span class="muted">· ayrıldı</span>':""}</div>
+    <div class="t2">Maaş ${TL(o.maas)} · avans ${TL(o.avans)}${o.kesinti?" · kesinti "+TL(o.kesinti):""}${o.izinGun?` · ${o.izinGun} gün izin`:""}${o.prim.is?` · ${o.prim.is} iş, işçilik ${TL(o.prim.isc)}${o.prim.prim?", prim tahmini "+TL(o.prim.prim):""}`:""}</div></div>
+    <div class="end"><b class="${o.kalan>0?"":"muted"}">${TL(o.kalan)}</b><div class="t2">kalan maaş</div></div></div>`).join("")||`<div class="empty">Henüz personel yok. "Yeni personel" ile ekleyin.</div>`}</div></div>
+  <p class="muted" style="font-size:13px">Kalan maaş = aylık maaş − kesinti − avans − maaş ödemesi. Prim tahmini, seçili ayda kapanan iş emirlerinde bu kişiye atanmış işçilik × Ayarlar'daki usta prim oranı (%${esc(S.ayarlar.primOrani||0)}).</p>`;
+};
+function perHTML(){ const p=F, yeni=!p.id, a=UI.perAy||ayAnahtar(Date.now()), o=yeni?null:perOzet(p,a), yil=new Date().getFullYear();
+  const H=(p.hareketler||[]).slice().sort((x,y)=>y.t-x.t), Z=(p.izinler||[]).slice().sort((x,y)=>y.bas-x.bas);
+  return `<div class="hd"><h2>${yeni?"Yeni personel":esc(p.ad)}</h2><button class="btn" data-act="kapat">Kapat</button></div>
+  <div class="fg">
+    <label class="f">Ad soyad<input id="p-ad" data-m="ad" value="${esc(p.ad||"")}" autocomplete="off"></label>
+    <label class="f">Görev<input id="p-gorev" data-m="gorev" list="dl-pgorev" value="${esc(p.gorev||"")}"></label>
+    <label class="f">Telefon<input id="p-tel" data-m="tel" inputmode="tel" value="${esc(p.tel||"")}"></label>
+    <label class="f">İşe giriş<input type="date" id="p-giris" data-m="girisStr" value="${esc(p.girisStr||"")}"></label>
+    <label class="f">Aylık maaş (net ₺)<input id="p-maas" data-m="maas" inputmode="decimal" value="${esc(p.maas||"")}"></label>
+    <label class="f">İş emrindeki teknisyen adı<select id="p-tek" data-m="teknisyenAdi"><option value="">—</option>${opt(teknisyenler(),p.teknisyenAdi)}</select></label>
+    <label class="f">Durum<select id="p-aktif" data-m="aktifStr">${opt(["Çalışıyor","Ayrıldı"],p.aktifStr||"Çalışıyor")}</select></label>
+    <label class="f">Not<input id="p-not" data-m="not" value="${esc(p.not||"")}"></label>
+  </div>
+  <datalist id="dl-pgorev">${["Usta","Çırak","Kasiyer","Tezgahtar","Şoför"].map(k=>`<option value="${k}">`).join("")}</datalist>
+  ${o?`<div class="tiles" style="margin-top:12px"><div class="tile hl"><div class="k">${esc(ayAdi(a))} · kalan maaş</div><div class="v">${TL(o.kalan)}</div></div>
+    <div class="tile"><div class="k">Avans</div><div class="v">${TL(o.avans)}</div></div><div class="tile"><div class="k">Maaş ödemesi</div><div class="v">${TL(o.maasOdemesi)}</div></div>
+    <div class="tile"><div class="k">Prim tahmini (${o.prim.is} iş)</div><div class="v">${TL(o.prim.prim)}</div></div><div class="tile"><div class="k">${yil} yıllık izin</div><div class="v">${yillikIzin(p,yil)} gün</div></div></div>`:""}
+  <h3 style="margin:16px 0 6px">Ödeme / kesinti ekle</h3>
+  <div class="fg"><label class="f">Tarih<input type="date" id="ph-tarih" value="${dInput(Date.now())}"></label>
+    <label class="f">Tür<select id="ph-tur">${opt(PER_HAREKET,"Avans")}</select></label>
+    <label class="f">Tutar (₺)<input id="ph-tutar" inputmode="decimal"></label>
+    <label class="f">Açıklama<input id="ph-not"></label></div>
+  <div style="margin-top:6px"><button class="btn" data-act="perHareketEkle">Ekle</button></div>
+  <div class="list" style="margin-top:8px">${H.map(h=>`<div class="row"><div class="main"><div class="t1">${esc(h.tur)} · ${TL(h.tutar)}</div><div class="t2">${tarih(h.t)}${h.not?" · "+esc(h.not):""}</div></div><div class="end"><button class="btn sm danger" data-act="perHareketSil" data-hid="${esc(h.id)}">Sil</button></div></div>`).join("")||'<div class="empty">Kayıt yok.</div>'}</div>
+  <h3 style="margin:16px 0 6px">İzin ekle</h3>
+  <div class="fg"><label class="f">Başlangıç<input type="date" id="pz-bas" value="${dInput(Date.now())}"></label>
+    <label class="f">Bitiş<input type="date" id="pz-bit" value="${dInput(Date.now())}"></label>
+    <label class="f">Tür<select id="pz-tur">${opt(PER_IZIN,"Yıllık izin")}</select></label>
+    <label class="f">Açıklama<input id="pz-not"></label></div>
+  <div style="margin-top:6px"><button class="btn" data-act="perIzinEkle">Ekle</button></div>
+  <div class="list" style="margin-top:8px">${Z.map(z=>`<div class="row"><div class="main"><div class="t1">${esc(z.tur)} · ${z.gun} gün</div><div class="t2">${tarih(z.bas)} – ${tarih(z.bit)}${z.not?" · "+esc(z.not):""}</div></div><div class="end"><button class="btn sm danger" data-act="perIzinSil" data-zid="${esc(z.id)}">Sil</button></div></div>`).join("")||'<div class="empty">İzin kaydı yok.</div>'}</div>
+  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger" data-act="perSil">Personeli sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="perKaydet">Kaydet</button></div>`;
+}
 function giderHTML(){ const g=F, yeni=!g.id;
   return `<div class="hd"><h2>${yeni?"Yeni gider":"Gider"}</h2><button class="btn" data-act="kapat">Kapat</button></div>
   <div class="fg">
@@ -1863,7 +1930,7 @@ let onayCb=null;
 function onay(msg,btn){ return new Promise(res=>{ onayCb=res; $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="onay-ov" style="z-index:30"><div class="sheet narrow" role="dialog" aria-modal="true"><h2 style="font-size:22px;margin-bottom:8px">Emin misiniz?</h2><p>${esc(msg)}</p><div class="actions"><button class="btn" data-act="onayHayir">Vazgeç</button><button class="btn pri" data-act="onayEvet">${esc(btn||"Evet")}</button></div></div></div>`); }); }
 function modalCiz(){
   if(!M){ $("#modal").innerHTML=""; document.body.style.overflow=""; return; }
-  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():M==="paket"?paketHTML():"";
+  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="personel"?perHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():M==="paket"?paketHTML():"";
   const ov=$("#modal .ov:not(#onay-ov)"), sc=ov?ov.scrollTop:0;
   $("#modal").innerHTML=`<div class="ov" data-ovkapat="1"><div class="sheet${M==="satis"||M==="fis"||M==="kisayol"||M==="gider"||M==="sifre"||M==="randevu"||M==="ozet"?" narrow":""}" role="dialog" aria-modal="true">${html}</div></div>`;
   const nov=$("#modal .ov"); if(nov) nov.scrollTop=sc; document.body.style.overflow="hidden";
@@ -2096,6 +2163,22 @@ const ACT={
     UI.kasaSayim=""; UI.kasaAcilis=""; UI.kasaNot=""; toast("Gün kapatıldı"); render(); },
   giderAralik:d=>{UI.giderAralik=d.v;render();},
   giderKat:d=>{UI.giderKat=d.v;render();},
+  perYeni:()=>{ F={id:null,ad:"",gorev:"",tel:"",girisStr:"",maas:"",teknisyenAdi:"",aktifStr:"Çalışıyor",not:"",hareketler:[],izinler:[]}; M="personel"; modalCiz(); const el=$("#p-ad"); if(el) el.focus(); },
+  perAc:d=>{ const p=S.personel[d.id]; if(!p) return; F=JSON.parse(JSON.stringify(p)); F.girisStr=p.giris?dInput(p.giris):""; F.aktifStr=p.aktif===false?"Ayrıldı":"Çalışıyor"; M="personel"; modalCiz(); },
+  perTum:()=>{ UI.perTum=!UI.perTum; render(); },
+  perHareketEkle:()=>{ const t=num(($("#ph-tutar")||{}).value); if(t<=0){ toast("Tutar girin"); return; }
+    let ts=fromInput(($("#ph-tarih")||{}).value)||gunBasi(Date.now()); ts+=12*3600000;
+    (F.hareketler=F.hareketler||[]).push({id:uid(),t:ts,tur:($("#ph-tur")||{}).value||"Avans",tutar:r2(t),not:(($("#ph-not")||{}).value||"").trim()}); modalCiz(); toast("Eklendi — kalıcı olması için Kaydet'e basın"); },
+  perHareketSil:d=>{ F.hareketler=(F.hareketler||[]).filter(h=>h.id!==d.hid); modalCiz(); },
+  perIzinEkle:()=>{ const b=fromInput(($("#pz-bas")||{}).value), e=fromInput(($("#pz-bit")||{}).value)||b; if(!b||e<b){ toast("Tarihleri kontrol edin"); return; }
+    (F.izinler=F.izinler||[]).push({id:uid(),bas:b,bit:e,gun:Math.round((e-b)/86400000)+1,tur:($("#pz-tur")||{}).value||"Yıllık izin",not:(($("#pz-not")||{}).value||"").trim()}); modalCiz(); toast("Eklendi — kalıcı olması için Kaydet'e basın"); },
+  perIzinSil:d=>{ F.izinler=(F.izinler||[]).filter(z=>z.id!==d.zid); modalCiz(); },
+  perKaydet:async()=>{ const p=F; if(!String(p.ad||"").trim()){ toast("Ad soyad girin"); const el=$("#p-ad"); if(el) el.focus(); return; }
+    const id=p.id||uid(), eski=S.personel[id]||{};
+    await put("personel",id,{ad:String(p.ad).trim(),gorev:String(p.gorev||"").trim(),tel:String(p.tel||"").trim(),giris:fromInput(p.girisStr)||null,maas:r2(num(p.maas)),
+      teknisyenAdi:p.teknisyenAdi||"",aktif:p.aktifStr!=="Ayrıldı",not:String(p.not||"").trim(),hareketler:p.hareketler||[],izinler:p.izinler||[],olusturma:eski.olusturma||Date.now()});
+    toast("Personel kaydedildi"); kapat(); },
+  perSil:async()=>{ if(!await onay(`${F.ad} ve tüm ödeme/izin kayıtları silinsin mi?`,"Sil")) return; await del("personel",F.id); toast("Personel silindi"); kapat(); },
   giderYeni:()=>{ F={id:null,tarihStr:dInput(Date.now()),kategori:"",tutar:"",odeme:"Nakit",depo:UI.kasaDepo!=="Tümü"?UI.kasaDepo:"",aciklama:""}; M="gider"; modalCiz(); const el=$("#g-tutar"); if(el) el.focus(); },
   giderAc:d=>{ const g=S.giderler[d.id]; if(!g) return; F=Object.assign({},g,{tarihStr:dInput(g.tarih)}); M="gider"; modalCiz(); },
   giderKatSec:d=>{ F.kategori=d.v; modalCiz(); },
@@ -2743,7 +2826,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

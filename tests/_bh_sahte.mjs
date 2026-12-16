@@ -34,6 +34,8 @@ export const BH = "sahte://bizimhesap";
 export const TOKEN = "sahte-token";
 export const KAPALI = ["Tamamlandı", "Teslim Edildi"];
 export async function yetkili() { return true; }
+// B planı (021): bh-* fonksiyonları imza doğrulamasını ../_imza/imza.ts içinden alır; testlerde hep yetkili.
+export async function sistemYetkili() { return true; }
 export const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
 export function trNum(v) { if (typeof v === "number") return isFinite(v) ? v : 0; let s = String(v ?? "").replace(/TL|\s/gi, ""); if (!s) return 0; if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); const n = Number(s); return isFinite(n) ? n : 0; }
 export const num = (v) => (typeof v === "number" ? (isFinite(v) ? v : 0) : trNum(v));

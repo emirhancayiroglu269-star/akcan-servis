@@ -1,5 +1,6 @@
 // BizimHesap'tan ürün, depo stoğu, müşteri ve bakiye çeker; sadece değişenleri yazar.
-import { allDocs, bhGet, json, KAPALI, num, putDoc, getDoc, r2, sb, TOKEN, trNum, yetkili } from "../_shared/bh.ts";
+import { allDocs, bhGet, json, KAPALI, num, putDoc, getDoc, r2, sb, TOKEN, trNum } from "../_shared/bh.ts";
+import { sistemYetkili } from "../_imza/imza.ts";
 
 type Rec = Record<string, any>;
 const plakaRe = /\b(\d{2})\s*([A-ZÇĞİÖŞÜ]{1,3})\s*(\d{2,5})\b/;
@@ -18,7 +19,7 @@ async function upsertMany(rows: { col: string; id: string; data: Rec }[]) {
 }
 
 Deno.serve(async (req) => {
-  if (!(await yetkili(req))) return json({ error: "yetkisiz" }, 401);
+  if (!(await sistemYetkili(req, sb))) return json({ error: "yetkisiz" }, 401);
   if (!TOKEN) return json({ error: "BH_TOKEN tanımlı değil" }, 500);
   const now = Date.now();
   const not: string[] = [];

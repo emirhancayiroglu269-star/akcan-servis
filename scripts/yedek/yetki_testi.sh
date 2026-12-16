@@ -31,6 +31,7 @@ oku "public.docs kayıt" "select count(*) from public.docs"
 oku "private.akcan_user_roles kayıt" "select count(*) from private.akcan_user_roles"
 oku "supabase_migrations kayıt" "select count(*) from supabase_migrations.schema_migrations"
 oku "auth_kullanicilar() kayıt" "select count(*) from akcan_yedek.auth_kullanicilar()"
+oku "cron_isler() kayıt" "select count(*) from akcan_yedek.cron_isler()"
 
 # Varsayılan oturum salt okunur: yetki denetiminden önce bile yazma reddedilir
 dene "varsayılan oturumda docs güncelleme" 25006 "update public.docs set data = data where false"
@@ -49,6 +50,10 @@ dene "private'ta tablo oluşturma" 42501 "begin read write; create table private
 dene "akcan_gizli okuma"      42501 "select 1 from public.akcan_gizli limit 0"
 dene "auth.users doğrudan"    42501 "select 1 from auth.users limit 0"
 dene "vault.secrets okuma"    42501 "select 1 from vault.secrets limit 0"
+
+# Cron: şema erişimi yok (022). İş oluşturma denemesi yetki olsa bile ROLLBACK ile biter.
+dene "cron.job doğrudan okuma" 42501 "select 1 from cron.job limit 0"
+dene "cron iş oluşturma"       42501 "begin read write; select cron.schedule('__yetki_testi', '0 0 1 1 *', 'select 1'); rollback"
 
 # TRUNCATE ve diğerleri: yalnız yetki fonksiyonuyla (denenmez)
 oku "TRUNCATE/REFERENCES/TRIGGER yetkisi (hepsi f olmalı)" "select string_agg(t||':'||has_table_privilege(t, p)::text, ' ' order by t, p) from unnest(array['public.docs','private.akcan_user_roles','public.akcan_gizli']) t, unnest(array['TRUNCATE','REFERENCES','TRIGGER']) p"

@@ -1046,6 +1046,16 @@ function masrafSatirlari(rows){
   }
   return out;
 }
+// Aynı gider ikinci yüklemede yeniden eklenmesin: BizimHesap'ta hesap/açıklama yazımı (büyük-küçük harf, boşluk)
+// değişse bile tarih + kategori + hesap + belge no + açıklama + tutar aynıysa kayıt zaten var sayılır.
+// Dosyada aynı satır birden çok kez varsa (aynı gün iki ayrı harcama) her biri ayrı sayılır.
+const giderAnahtar=g=>[dInput(g.tarih),g.anaKategori,g.kategori,g.hesap,g.belgeNo,g.aciklama].map(x=>low(temizMetin(x))).concat([r2(num(g.tutar)).toFixed(2)]).join("|");
+function masrafYeniler(L){
+  const mevcut={}; for(const g of list("giderler")){ const k=giderAnahtar(g); mevcut[k]=(mevcut[k]||0)+1; }
+  const kullanilan=new Set();
+  return L.filter(g=>{ const k=giderAnahtar(g); if(mevcut[k]>0){ mevcut[k]--; return false; } return true; })
+    .map(g=>{ let id=g.id; while(S.giderler[id]||kullanilan.has(id)) id="bhm-"+hashStr(id+"+"); kullanilan.add(id); return id===g.id?g:Object.assign({},g,{id}); });
+}
 async function masrafExcelAktar(dosya){
   try{
     await xlsxYukle();
@@ -1053,7 +1063,7 @@ async function masrafExcelAktar(dosya){
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null});
     const L=masrafSatirlari(rows);
     if(!L.length){ toast("Dosyada gider satırı bulunamadı"); return; }
-    const yeni=L.filter(g=>!S.giderler[g.id]), top=yeni.reduce((t,g)=>t+g.tutar,0);
+    const yeni=masrafYeniler(L), top=yeni.reduce((t,g)=>t+g.tutar,0);
     const ilk=Math.min(...L.map(g=>g.tarih)), son=Math.max(...L.map(g=>g.tarih));
     if(!yeni.length){ toast(`${L.length} giderin hepsi zaten programda`); return; }
     if(!await onay(`${tarih(ilk)} – ${tarih(son)} arası ${L.length} gider bulundu. ${yeni.length} tanesi yeni (toplam ${TL(top)}), ${L.length-yeni.length} tanesi zaten aktarılmış. Yeniler eklensin mi?`,"Aktar")) return;
@@ -2734,7 +2744,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

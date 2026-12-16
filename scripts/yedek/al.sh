@@ -4,7 +4,7 @@
 #   - public.akcan_gizli: yedeğe hiç ALINMAZ (yedek rolü okuyamaz; yapısı supabase/baseline içinde)
 #   - auth.users: yalnız id, e-posta, doğrulama/silinme zamanı, SSO (akcan_yedek.auth_kullanicilar(); şifre özeti, oturum, token YOK)
 #     -> UID tabanlı rol tablosunun geri yüklenebilmesi için gerekir
-#   - cron.job: zamanlanmış iş tanımları
+#   - cron.job: zamanlanmış iş tanımları (akcan_yedek.cron_isler() üzerinden; rolün cron şemasına erişimi yok)
 #   - manifest.tsv: tablo/koleksiyon bazında kayıt sayısı + içerik parmak izi
 # Sonuç tek dosyada AES-256 ile şifrelenir: <cikti>/akcan-yedek-<zaman>.tar.gz.gpg
 #
@@ -43,7 +43,7 @@ psql "$KAYNAK_DB_URL" -X -q -At -F $'\t' -v ON_ERROR_STOP=1 > "$D/manifest.tsv" 
 begin isolation level repeatable read read only;
 set transaction snapshot '$SNAP';
 \\copy (select * from akcan_yedek.auth_kullanicilar()) to '$D/auth_kullanicilar.csv' with (format csv, header true)
-\\copy (select jobname, schedule, command, active from cron.job order by jobname collate "C") to '$D/cron_isler.csv' with (format csv, header true)
+\\copy (select jobname, schedule, command, active from akcan_yedek.cron_isler()) to '$D/cron_isler.csv' with (format csv, header true)
 \\i $KOK/scripts/yedek/manifest.sql
 commit;
 SQL

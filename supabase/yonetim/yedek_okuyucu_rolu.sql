@@ -33,8 +33,7 @@ grant select on public.docs, public.bh_ekstre, public.stok_son, public.stok_ciki
 revoke all on public.akcan_gizli from akcan_yedek_okuyucu;
 grant usage on schema supabase_migrations to akcan_yedek_okuyucu;
 grant select on supabase_migrations.schema_migrations to akcan_yedek_okuyucu;
-grant usage on schema cron to akcan_yedek_okuyucu;
-grant select (jobname, schedule, command, active) on cron.job to akcan_yedek_okuyucu;
+-- cron şemasına doğrudan erişim YOK (022): iş listesi akcan_yedek.cron_isler() ile okunur.
 
 -- Auth kullanıcı eşlemesi (yalnız 5 sütun)
 create schema if not exists akcan_yedek;
@@ -47,6 +46,13 @@ as $$ select u.id, u.email::text, u.email_confirmed_at, u.deleted_at, coalesce(u
 revoke all on function akcan_yedek.auth_kullanicilar() from public, anon, authenticated, service_role;
 grant usage on schema akcan_yedek to akcan_yedek_okuyucu;
 grant execute on function akcan_yedek.auth_kullanicilar() to akcan_yedek_okuyucu;
+create or replace function akcan_yedek.cron_isler()
+returns table(jobname text, schedule text, command text, active boolean)
+language sql stable security definer set search_path = pg_catalog
+as $$ select j.jobname::text, j.schedule::text, j.command::text, j.active
+      from cron.job j order by j.jobname collate "C" $$;
+revoke all on function akcan_yedek.cron_isler() from public, anon, authenticated, service_role;
+grant execute on function akcan_yedek.cron_isler() to akcan_yedek_okuyucu;
 
 -- 016 sonrası private şeması (varsa)
 do $$ begin

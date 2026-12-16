@@ -5,7 +5,7 @@ const w=dom.window; w.scrollTo=()=>{}; w.open=()=>null; const errs=[]; w.addEven
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  await sleep(100);
- const T=w.__test, S=T.S, d=w.document;
+ const T=w.__test, S=T.S, d=w.document; S.ayarlar.kkMaddeler=''; // kalite kontrol sorusu bu testin konusu değil (t60)
  const click=sel=>{const el=d.querySelector(sel); if(!el) throw new Error('yok '+sel); el.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));};
  const type=(sel,v,ev='input')=>{const el=d.querySelector(sel); if(!el) throw new Error('yok '+sel); el.value=v; el.dispatchEvent(new w.Event(ev,{bubbles:true}));};
  console.log('num', T.num('2.850'), T.num('2.850,50'), T.num('1250.5'), T.plakaFmt('34abc123'), T.plakaFmt('06 a 1234'));

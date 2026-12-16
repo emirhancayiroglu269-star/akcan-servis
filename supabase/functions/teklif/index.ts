@@ -48,6 +48,11 @@ Deno.serve(async (req) => {
       const karar = govde.karar === "red" ? "red" : "onay";
       const onay = { durum: karar, zaman: Date.now(), ad: String(govde.ad || "").slice(0, 80), not: String(govde.not || "").slice(0, 500), ozet: ozet(r), tutar: hesap(r.kalemler, r.indirim).genel };
       const yeni = { ...r, onay, onayGecmis: [...(r.onayGecmis || []), onay].slice(-10) };
+      // Müşteri onaylayınca "Onay Bekliyor" durumundaki iş emri kendiliğinden "İşlemde" olur
+      if (karar === "onay" && r.durum === "Onay Bekliyor") {
+        yeni.durum = "İşlemde";
+        yeni.durumGecmis = [...(r.durumGecmis || []), { d: "İşlemde", t: onay.zaman, kim: "Müşteri onayı" }].slice(-20);
+      }
       const { error } = await sb.from("docs").update({ data: yeni }).eq("col", "isemirleri").eq("id", kayit.id);
       if (error) throw error;
       return yanit({ ok: true, onay });

@@ -1,6 +1,7 @@
 // Programdaki satış, iş emri, tahsilat, yeni müşteri ve yeni ürünleri BizimHesap'a gönderir.
 // Tetikleme: docs tablosundaki trigger ({col,id}) ya da 5 dakikalık cron ({} = bekleyen her şeyi tara).
-import { allDocs, bhGet, bhPostFirm, bhPostToken, bhTarih, getDoc, json, KAPALI, num, putDoc, r2, sb, TOKEN, yetkili } from "../_shared/bh.ts";
+import { allDocs, bhGet, bhPostFirm, bhPostToken, bhTarih, getDoc, json, KAPALI, num, putDoc, r2, sb, TOKEN } from "../_shared/bh.ts";
+import { sistemYetkili } from "../_imza/imza.ts";
 
 type Rec = Record<string, any>;
 let AYAR: Rec = {};
@@ -639,7 +640,7 @@ export async function isle(col: string, id: string) {
 }
 
 Deno.serve(async (req) => {
-  if (!(await yetkili(req))) return json({ error: "yetkisiz" }, 401);
+  if (!(await sistemYetkili(req, sb))) return json({ error: "yetkisiz" }, 401);
   if (!TOKEN) return json({ error: "BH_TOKEN tanımlı değil" }, 500);
   AYAR = (await getDoc("ayarlar", "bh")) || {};
   const body = await req.json().catch(() => ({}));

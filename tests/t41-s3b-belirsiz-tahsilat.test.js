@@ -10,7 +10,7 @@ const sahte = path.join(__dirname, "_bh_sahte.mjs");
   await esbuild.build({
     entryPoints: [path.join(kok, "supabase/functions/bh-push/index.ts")], bundle: true, format: "esm", platform: "node",
     outfile: cikti, logLevel: "silent",
-    plugins: [{ name: "sahte", setup(b) { b.onResolve({ filter: /_shared\/bh\.ts$/ }, () => ({ path: sahte, external: true })); } }],
+    plugins: [{ name: "sahte", setup(b) { b.onResolve({ filter: /(_shared\/bh|_imza\/imza)\.ts$/ }, () => ({ path: sahte, external: true })); } }],
   });
   let sunucu = null;
   globalThis.Deno = { serve: (f) => { sunucu = f; }, env: { get: () => "" } };

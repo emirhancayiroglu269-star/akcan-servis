@@ -160,6 +160,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .kamera-v{width:100%;max-height:60vh;background:#000;border-radius:6px}
 body:not(.rol-yonetici) .yon-only{display:none!important}
 body.rol-usta .usta-yok{display:none!important}
+body:not(.izin-sil) .sil-only{display:none!important}
+body:not(.izin-iptal) .iptal-only{display:none!important}
 .hesap{margin-top:auto;padding:10px 12px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;display:flex;flex-direction:column;gap:6px}
 .hesap .btn{min-height:30px;padding:4px 8px;font-size:12px}
 @media (max-width: 860px){
@@ -244,10 +246,15 @@ let TUK={veri:null,bas:null,zaman:0,yukleniyor:false,hata:""}, SIP={adet:{},sec:
 let ROL="yonetici", KULLANICI={eposta:"",ad:"",rol:"yonetici"};
 const ROL_AD={yonetici:"Yönetici",usta:"Usta",kasiyer:"Kasiyer"};
 const ROL_GORUNUM={usta:["panel","isemirleri","randevu","araclar","musteriler","stok"],kasiyer:["panel","isemirleri","randevu","satis","araclar","musteriler","stok"]};
-const izin=v=>ROL==="yonetici"||(ROL_GORUNUM[ROL]||[]).includes(v);
+// Kişi bazlı izinler (024): sunucudan gelir; gelmezse (eski sunucu) rol varsayılanı kullanılır. Asıl koruma veritabanındadır.
+let IZIN=null;
+const SAYFA_IZIN={isemirleri:"isemirleri",randevu:"randevular",satis:"satislar",araclar:"araclar",musteriler:"musteriler",stok:"stok",alislar:"alislar",tedarikciler:"tedarikciler",giderler:"giderler",kasa:"kasa",personel:"personel",bhhareket:"bhhareket",raporlar:"raporlar"};
+const IZIN_AD=[["isemirleri","İş emirleri"],["randevular","Randevu"],["satislar","Hızlı satış"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok ve bakım paketleri"],["alislar","Alışlar"],["tedarikciler","Tedarikçiler"],["giderler","Giderler"],["kasa","Gün sonu kasa (satış, alış ve giderleri de görür)"],["personel","Personel (maaşlar)"],["bhhareket","BizimHesap hareketleri"],["raporlar","Raporlar (maliyet ve kâr dahil)"],["iptal","Satış, iş emri ve alış iptal edebilir"],["sil","İzinli olduğu sayfalarda kayıt silebilir"]];
+const izinVar=k=>ROL==="yonetici"||(IZIN?IZIN.includes(k):false);
+const izin=v=>ROL==="yonetici"||(v==="panel"?(ROL==="usta"||ROL==="kasiyer"):IZIN?(!!SAYFA_IZIN[v]&&IZIN.includes(SAYFA_IZIN[v])):(ROL_GORUNUM[ROL]||[]).includes(v));
 const YON=()=>ROL==="yonetici";
 function rolUygula(){
-  document.body.classList.remove("rol-yonetici","rol-usta","rol-kasiyer"); document.body.classList.add("rol-"+ROL);
+  document.body.classList.remove("rol-yonetici","rol-usta","rol-kasiyer"); document.body.classList.add("rol-"+ROL); document.body.classList.toggle("izin-sil",izinVar("sil")); document.body.classList.toggle("izin-iptal",izinVar("iptal"));
   const h=$("#hesap"); if(h) h.innerHTML=mod==="bulut"?`<div>${esc(KULLANICI.ad||KULLANICI.eposta)}<br><span style="opacity:.7">${esc(ROL_AD[ROL]||ROL)}</span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="sifreDegistir">Şifre değiştir</button><button class="btn sm" data-act="cikis">Çıkış</button></div>`:"";
 }
 
@@ -410,7 +417,8 @@ function girisEkrani(hata){
 async function verileriYukle(){
   mod="yukleniyor"; render();
   try{
-    const [{data:rl,error:re},{data:ud}]=await Promise.all([sb.rpc("akcan_rol"),sb.auth.getUser()]);
+    const [{data:rl,error:re},{data:ud},iz]=await Promise.all([sb.rpc("akcan_rol"),sb.auth.getUser(),sb.rpc("akcan_izinlerim").then(x=>x,()=>({error:1}))]);
+    IZIN=(iz&&!iz.error&&Array.isArray(iz.data))?iz.data:null;
     if(re) throw re;
     ROL=rl||"yok"; KULLANICI={eposta:(ud&&ud.user&&ud.user.email)||"",ad:"",rol:ROL};
     if(ROL==="yok"){ mod="giris"; $("#gbar").style.display="none"; $("#nav").innerHTML=""; $("#main").innerHTML=`<div class="card" style="max-width:420px;margin:40px auto"><h2>Yetki verilmemiş</h2><p>${esc(KULLANICI.eposta)} hesabına bu programda yetki tanımlanmamış. Yöneticinizden sizi Ayarlar → Kullanıcılar bölümünden eklemesini isteyin.</p><button class="btn" data-act="cikis">Çıkış yap</button></div>`; return; }
@@ -977,7 +985,7 @@ function sifreHTML(){ return `<div class="hd"><h2>Şifre değiştir</h2><button 
 function kullaniciHTML(){
   const L=((AY.kullanicilar||{}).liste||[]);
   return `<div class="card" style="margin-bottom:16px" id="kullanicilar"><h2>Kullanıcılar <span class="sub">her kişi kendi e-postası ve şifresiyle girer</span></h2>
-  ${L.length?`<div class="tw"><table><thead><tr><th>Ad</th><th>E-posta</th><th>Rol</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td>${esc(k.ad||"")}</td><td>${esc(k.eposta)}</td><td><select data-kulrol="${esc(k.eposta)}" style="width:auto"${k.eposta===String(KULLANICI.eposta).toLowerCase()?" disabled":""}>${["yonetici","usta","kasiyer"].map(r=>`<option value="${r}"${k.rol===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></td><td class="right">${k.eposta===String(KULLANICI.eposta).toLowerCase()?`<span class="muted">siz</span>`:`<button class="btn sm danger" data-act="kulCikar" data-v="${esc(k.eposta)}">Çıkar</button>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı kaydı yok. Kullanıcı listesi boşsa hiçbir oturuma yönetici yetkisi verilmez. İlk yönetici güvenli kurulum işlemiyle tanımlanmalıdır.</p>`}
+  ${L.length?`<div class="tw"><table><thead><tr><th>Ad</th><th>E-posta</th><th>Rol</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td>${esc(k.ad||"")}</td><td>${esc(k.eposta)}</td><td><select data-kulrol="${esc(k.eposta)}" style="width:auto"${k.eposta===String(KULLANICI.eposta).toLowerCase()?" disabled":""}>${["yonetici","usta","kasiyer"].map(r=>`<option value="${r}"${k.rol===r?" selected":""}>${ROL_AD[r]}</option>`).join("")}</select></td><td class="right">${k.eposta===String(KULLANICI.eposta).toLowerCase()?`<span class="muted">siz</span>`:`${k.rol!=="yonetici"?`<button class="btn sm" data-act="izinAc" data-v="${esc(k.eposta)}">İzinler</button> `:""}<button class="btn sm danger" data-act="kulCikar" data-v="${esc(k.eposta)}">Çıkar</button>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı kaydı yok. Kullanıcı listesi boşsa hiçbir oturuma yönetici yetkisi verilmez. İlk yönetici güvenli kurulum işlemiyle tanımlanmalıdır.</p>`}
   <div class="sec" id="oturum-kimlik-kontrol"><h3>Hesap sahipliği doğrulaması</h3>
     <p class="muted" style="font-size:13px">Açık oturum, Supabase Auth sunucusundan yeniden sorgulanır. Şifre veya oturum anahtarı gösterilmez; hiçbir rol değişikliği yapılmaz.</p>
     <button class="btn" data-act="oturumKimlikDogrula">Açık oturumu teknik olarak doğrula</button>
@@ -1138,6 +1146,13 @@ function perHTML(){ const p=F, yeni=!p.id, a=UI.perAy||ayAnahtar(Date.now()), o=
   <div class="list" style="margin-top:8px">${Z.map(z=>`<div class="row"><div class="main"><div class="t1">${esc(z.tur)} · ${z.gun} gün</div><div class="t2">${tarih(z.bas)} – ${tarih(z.bit)}${z.not?" · "+esc(z.not):""}</div></div><div class="end"><button class="btn sm danger" data-act="perIzinSil" data-zid="${esc(z.id)}">Sil</button></div></div>`).join("")||'<div class="empty">İzin kaydı yok.</div>'}</div>
   <div class="actions"><div class="l">${yeni?"":`<button class="btn danger" data-act="perSil">Personeli sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="perKaydet">Kaydet</button></div>`;
 }
+function izinHTML(){ const f=F, ROLAD=ROL_AD[f.rol]||f.rol;
+  return `<div class="hd"><h2>İzinler · ${esc(f.ad||f.eposta)}</h2><button class="btn" data-act="kapat">Kapat</button></div>
+  <p class="muted" style="margin:0 0 10px">Rol: <b>${esc(ROLAD)}</b>. Rolün varsayılan izinleri işaretli gelir; bu kişiye özel ekleyip çıkarabilirsiniz. Değişiklik, kişi programı yeniden açınca geçerli olur. Ayarlar ve kullanıcı yönetimi her zaman yalnız yöneticidedir.</p>
+  <div class="list">${IZIN_AD.map(([k,ad])=>{ const v=f.varsayilan.includes(k), on=f.secili.includes(k);
+    return `<label class="row" style="cursor:pointer;gap:10px"><input type="checkbox" data-izin="${k}"${on?" checked":""} style="width:auto"><div class="main"><div class="t1">${esc(ad)}</div><div class="t2">${v?(on?"rol varsayılanı":'<span class="late">rol varsayılanından çıkarıldı</span>'):(on?'<span style="color:var(--ok)">bu kişiye özel eklendi</span>':"")}</div></div></label>`; }).join("")}</div>
+  <div class="actions"><div class="l"><button class="btn" data-act="izinVarsayilan">Rol varsayılanına dön</button></div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="izinKaydet">Kaydet</button></div>`;
+}
 function giderHTML(){ const g=F, yeni=!g.id;
   return `<div class="hd"><h2>${yeni?"Yeni gider":"Gider"}</h2><button class="btn" data-act="kapat">Kapat</button></div>
   <div class="fg">
@@ -1151,7 +1166,7 @@ function giderHTML(){ const g=F, yeni=!g.id;
   </div>
   <datalist id="dl-gkat">${[...new Set([...GIDER_KAT,...list("giderler").map(x=>x.kategori)])].map(k=>`<option value="${esc(k)}">`).join("")}</datalist>
   <div class="hizli" style="margin-top:10px">${GIDER_KAT.map(k=>`<button class="chip ${g.kategori===k?"on":""}" data-act="giderKatSec" data-v="${esc(k)}">${esc(k)}</button>`).join("")}</div>
-  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger yon-only" data-act="giderSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="giderKaydet">Kaydet</button></div>`;
+  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger sil-only" data-act="giderSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="giderKaydet">Kaydet</button></div>`;
 }
 
 V.raporlar=()=>{
@@ -1476,7 +1491,7 @@ function isFormHTML(){
   </div></div>
   </div>
   <div class="actions"><div class="l">
-    ${f.id?`<button class="btn" data-act="fisIndir">Fiş / teslim formu yazdır</button><button class="btn" data-act="etiketIndir">Barkod etiketi yazdır</button><span id="f-wa">${waLink(f.musteriTel,sablonDoldur(S.ayarlar.sablon,{musteri:f.musteriAd,plaka:plakaFmt(f.plaka),durum:f.durum,tutar:TL(h.genel),no:f.no}),"WhatsApp ile bildir")}</span><button class="btn danger yon-only" data-act="isSil">Sil</button>`:""}
+    ${f.id?`<button class="btn" data-act="fisIndir">Fiş / teslim formu yazdır</button><button class="btn" data-act="etiketIndir">Barkod etiketi yazdır</button><span id="f-wa">${waLink(f.musteriTel,sablonDoldur(S.ayarlar.sablon,{musteri:f.musteriAd,plaka:plakaFmt(f.plaka),durum:f.durum,tutar:TL(h.genel),no:f.no}),"WhatsApp ile bildir")}</span><button class="btn danger sil-only" data-act="isSil">Sil</button>`:""}
   </div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="isKaydet">Kaydet</button></div>`;
 }
 /* ---------- Alışlar ve tedarikçiler ---------- */
@@ -1542,7 +1557,7 @@ function alisHTML(){
     <div class="toolbar" style="margin-top:8px"><input id="al-od-tutar" placeholder="Tutar" inputmode="decimal" style="width:130px"><select id="al-od-yon" style="width:auto" data-alyon="1">${opt(["Nakit","Kredi Kartı","Havale/EFT"],"Nakit")}</select><span id="al-od-kasa-k">${kasaSecHTML("al-od-kasa",f.depo,"Nakit")}</span><button class="btn sm" data-act="alisOdemeEkle">Ödeme ekle</button><button class="btn sm" data-act="alisOdemeTam">Tamamını öde</button></div>
   </div>
   <label class="f" style="margin-top:10px">Not<input id="al-not" data-m="not" value="${esc(f.not||"")}"></label>
-  <div class="actions"><div class="l">${!yeni&&!f.iptal?`<button class="btn danger" data-act="alisIptal">Alışı iptal et</button>`:""}</div><button class="btn" data-act="kapat">Vazgeç</button>${f.iptal?"":`<button class="btn pri" data-act="alisKaydet">Kaydet</button>`}</div>`;
+  <div class="actions"><div class="l">${!yeni&&!f.iptal?`<button class="btn danger iptal-only" data-act="alisIptal">Alışı iptal et</button>`:""}</div><button class="btn" data-act="kapat">Vazgeç</button>${f.iptal?"":`<button class="btn pri" data-act="alisKaydet">Kaydet</button>`}</div>`;
 }
 V.tedarikciler=()=>{
   const q=low(UI.q.tedSayfa||"").trim(), f=UI.tedF||"", ay=ayAralik(ayAnahtar(Date.now()));
@@ -1661,7 +1676,7 @@ function randevuHTML(){ const x=F, yeni=!x.id;
   <datalist id="dl-plaka-r">${list("araclar").map(a=>`<option value="${esc(plakaFmt(a.plaka))}">${esc((S.musteriler[a.musteriId]||{}).ad||"")}</option>`).join("")}</datalist>
   ${x.not?`<p class="muted" style="margin:10px 0 0"><b>Müşteri notu:</b> ${esc(x.not)}</p>`:""}${x.kaynak==="online"?`<p class="muted" style="margin:6px 0 0">Online randevu sayfasından geldi${x.olusturma?" · "+tarihSaat(x.olusturma):""}</p>`:""}
   ${yeni?"":`<div class="toolbar" style="margin-top:10px">${(x.durum==="Talep"?["Talep","Bekleniyor","İptal"]:["Bekleniyor","Gelmedi","İptal"]).map(d=>`<button class="chip ${x.durum===d?"on":""}" data-act="randevuDurum" data-v="${d}">${d==="Talep"?"Onay bekliyor":d==="Bekleniyor"&&x.durum==="Talep"?"Onayla":d}</button>`).join("")}${x.isEmriId&&S.isemirleri[x.isEmriId]?`<button class="btn sm" data-act="isAc" data-id="${esc(x.isEmriId)}">İş emrini aç (${esc(S.isemirleri[x.isEmriId].no)})</button>`:""}</div>`}
-  <div class="actions"><div class="l">${x.tel||x.plaka?waLink(x.tel,msg,"WhatsApp ile hatırlat"):""}${yeni?"":`<button class="btn danger yon-only" data-act="randevuSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="randevuKaydet">Kaydet</button></div>`;
+  <div class="actions"><div class="l">${x.tel||x.plaka?waLink(x.tel,msg,"WhatsApp ile hatırlat"):""}${yeni?"":`<button class="btn danger sil-only" data-act="randevuSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="randevuKaydet">Kaydet</button></div>`;
 }
 function randevuYeni(arac,tarihMs,depo){
   const m=arac?S.musteriler[arac.musteriId]:null;
@@ -1873,7 +1888,7 @@ async function isKaydet(){
   try{ const kayit=await isKaydetVeri(f,false); toast(`${f.no} kaydedildi`); F=JSON.parse(JSON.stringify(kayit)); modalCiz(); render(); }
   catch(e){ toast(hataMesaj(e)); if(btn){btn.disabled=false;btn.textContent="Kaydet";} }
 }
-const durumSecenek=cur=>YON()?DURUMLAR:DURUMLAR.filter(d=>d!=="İptal"||d===cur);
+const durumSecenek=cur=>izinVar("iptal")?DURUMLAR:DURUMLAR.filter(d=>d!=="İptal"||d===cur);
 async function durumDegistir(id,durum){
   const r=S.isemirleri[id]; if(!r||r.durum===durum) return;
   if((durum==="İptal"||r.durum==="İptal")&&!YON()){ toast("İptal için yönetici yetkisi gerekir"); render(); return; }
@@ -1909,7 +1924,7 @@ function musHTML(){ const m=F, yeni=!m.id; const b=yeni?0:musteriBakiye(m.id);
   <div class="sec"><h3>Araçlar</h3><div class="list">${ar.map(a=>`<div class="row" tabindex="0" data-act="aracAc" data-id="${esc(a.id)}"><div class="lead"><span class="plaka">${esc(plakaFmt(a.plaka))}</span></div><div class="main"><div class="t1">${esc([a.marka,a.model,a.yil].filter(Boolean).join(" "))}</div></div><div class="end"></div></div>`).join("")||`<div class="empty">Araç yok.</div>`}</div></div>
   ${(()=>{ const bh=list("bhhareket").filter(h=>h.musteriId===m.id).sort((x,y)=>(y.tarih||0)-(x.tarih||0)); return bh.length?`<div class="sec yon-only"><h3>BizimHesap hareketleri <span class="muted" style="font:500 14px var(--body)">son 1 yıl · ${bh.length} kayıt</span></h3><div class="tw"><table><thead><tr><th>Tarih</th><th>İşlem</th><th class="n">Borç</th><th class="n">Ödeme</th></tr></thead><tbody>${bh.slice(0,40).map(h=>`<tr><td>${tarih(h.tarih)}</td><td>${esc(h.tip)}${h.odeme?" · "+esc(h.odeme):""}${h.programNo?" · "+esc(h.programNo):""}</td><td class="n">${h.yon==="borc"?TL(h.tutar):""}</td><td class="n">${h.yon==="alacak"?TL(h.tutar):""}</td></tr>`).join("")}</tbody></table></div></div>`:""; })()}
   <div class="sec yon-only"><h3>Programdaki hareketler</h3>${har.length?`<div class="tw"><table><thead><tr><th>Tarih</th><th>Açıklama</th><th class="n">Borç</th><th class="n">Ödeme</th></tr></thead><tbody>${har.map(x=>`<tr ${x.id?`data-act="${x.k==="is"?"isAc":"satisAc"}" data-id="${esc(x.id)}" style="cursor:pointer"`:""}><td>${tarih(x.t)}</td><td>${esc(x.a)}</td><td class="n">${x.b?TL(x.b):""}</td><td class="n">${x.o?TL(x.o):""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Hareket yok.</div>`}</div>`}
-  <div class="actions"><div class="l">${yeni||!YON()?"":waLink(m.tel,`Sayın ${m.ad}, ${S.ayarlar.firma} cari bakiyeniz: ${TL(b)}. ${S.ayarlar.tel||""}`,"Bakiyeyi WhatsApp'tan gönder")}${!yeni?`<button class="btn" data-act="isYeniMus">Yeni iş emri</button><button class="btn danger yon-only" data-act="musSil">Sil</button>`:""}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="musKaydet">Kaydet</button></div>`;
+  <div class="actions"><div class="l">${yeni||!YON()?"":waLink(m.tel,`Sayın ${m.ad}, ${S.ayarlar.firma} cari bakiyeniz: ${TL(b)}. ${S.ayarlar.tel||""}`,"Bakiyeyi WhatsApp'tan gönder")}${!yeni?`<button class="btn" data-act="isYeniMus">Yeni iş emri</button><button class="btn danger sil-only" data-act="musSil">Sil</button>`:""}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="musKaydet">Kaydet</button></div>`;
 }
 function aracHTML(){ const a=F, yeni=!a.id; const ies=yeni?[]:list("isemirleri").filter(r=>r.aracId===a.id).sort((x,y)=>(y.giris||0)-(x.giris||0));
   const inp=(k,l,t,im)=>`<label class="f">${l}<input id="a2-${k}" data-ar="${k}" value="${esc(k==="plaka"?plakaFmt(a[k]):(a[k]||""))}"${t?` type="${t}"`:""}${im?` inputmode="${im}"`:""}></label>`;
@@ -1920,7 +1935,7 @@ function aracHTML(){ const a=F, yeni=!a.id; const ies=yeni?[]:list("isemirleri")
   <label class="f">Sonraki bakım tarihi<input type="date" id="a2-sbt" data-ar="sonrakiBakimTarih" value="${dInput(a.sonrakiBakimTarih)}"></label>${inp("sonrakiBakimKm","Sonraki bakım km","","numeric")}</div>
   ${yeni?"":aracOzetHTML(a)}
   ${yeni?"":`<div class="sec"><h3>Servis geçmişi <span class="muted" style="font:500 14px var(--body)">${ies.length} kayıt · ${TL(top)}</span></h3><div class="list">${ies.map(isRow).join("")||`<div class="empty">Servis kaydı yok.</div>`}</div></div>`}
-  <div class="actions"><div class="l">${yeni?"":`<button class="btn" data-act="isYeniArac">Bu araca iş emri aç</button><button class="btn danger yon-only" data-act="aracSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="aracKaydet">Kaydet</button></div>`;
+  <div class="actions"><div class="l">${yeni?"":`<button class="btn" data-act="isYeniArac">Bu araca iş emri aç</button><button class="btn danger sil-only" data-act="aracSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="aracKaydet">Kaydet</button></div>`;
 }
 function stokHTML(){ const s=F, yeni=!s.id, hz=s.tur==="hizmet", dp=depolar();
   const inp=(k,l,im,ph)=>`<label class="f">${l}<input id="s2-${k}" data-st="${k}" value="${esc(s[k]==null?"":s[k])}"${im?` inputmode="${im}"`:""}${ph?` placeholder="${esc(ph)}"`:""}></label>`;
@@ -1939,7 +1954,7 @@ function stokHTML(){ const s=F, yeni=!s.id, hz=s.tur==="hizmet", dp=depolar();
     ${dp.length>1?`<div class="toolbar"><select id="tr-from" style="width:auto" aria-label="Çıkış deposu">${opt(dp,dp[0])}</select><span>→</span><select id="tr-to" style="width:auto" aria-label="Giriş deposu">${opt(dp,dp[1])}</select><input id="tr-adet" placeholder="Adet" inputmode="decimal" style="width:90px"><button class="btn sm" data-act="transfer">Depolar arası transfer</button></div>`:""}
     <p class="muted" style="font-size:13px;margin:6px 0 0">Alışları BizimHesap'a girin. Stok, fiyat ve ürün bilgileri birkaç dakikada bir BizimHesap'tan güncellenir; burada yapılan değişiklikler bir sonraki eşitlemede BizimHesap'takiyle değiştirilir.</p>
     <h3 style="margin-top:12px">Son hareketler</h3>${(s.hareketler||[]).length?`<div class="tw"><table><tbody>${s.hareketler.slice(0,30).map(h=>`<tr><td>${tarihSaat(h.t)}</td><td>${esc(h.depo)}</td><td>${esc(h.aciklama||"")}</td><td class="n" style="color:${h.degisim<0?"var(--bad)":"var(--ok)"}">${h.degisim>0?"+":""}${NF.format(h.degisim).replace(/,00$/,"")}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Hareket yok.</div>`}`}</div>`}
-  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger yon-only" data-act="stokSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="stokKaydet">Kaydet</button></div>`;
+  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger sil-only" data-act="stokSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="stokKaydet">Kaydet</button></div>`;
 }
 function satisHTML(){ const s=F, h=hesap(s.kalemler,s.indirim);
   return `<div class="hd"><h2>${esc(s.no)} ${s.iptal?pill("İptal"):""}</h2><button class="btn" data-act="kapat">Kapat</button></div>
@@ -1947,13 +1962,13 @@ function satisHTML(){ const s=F, h=hesap(s.kalemler,s.indirim);
   <div class="tw"><table><thead><tr><th>Kod</th><th>Ürün</th><th class="n">Adet</th><th class="n">Fiyat</th><th class="n">Tutar</th></tr></thead><tbody>${s.kalemler.map(k=>`<tr><td>${esc(k.kod)}</td><td>${esc(k.ad)}</td><td class="n">${esc(k.adet)}</td><td class="n">${TL(k.fiyat)}</td><td class="n">${TL(num(k.adet)*num(k.fiyat))}</td></tr>`).join("")}</tbody></table></div>
   <div class="tot" style="margin-top:12px">${totHTML(h)}</div>
   <p class="muted">Ödeme: ${(s.tahsilatlar||[]).map(t=>esc(t.yontem)+" "+TL(t.tutar)).join(", ")||"-"}</p>${bhDurumHTML(s)}
-  <div class="actions"><div class="l"><button class="btn" data-act="fisIndir">Fiş yazdır</button>${s.iptal?"":`<button class="btn danger yon-only" data-act="satisIptal">Satışı iptal et</button>`}</div><button class="btn" data-act="kapat">Kapat</button></div>`;
+  <div class="actions"><div class="l"><button class="btn" data-act="fisIndir">Fiş yazdır</button>${s.iptal?"":`<button class="btn danger iptal-only" data-act="satisIptal">Satışı iptal et</button>`}</div><button class="btn" data-act="kapat">Kapat</button></div>`;
 }
 let onayCb=null;
 function onay(msg,btn){ return new Promise(res=>{ onayCb=res; $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="onay-ov" style="z-index:30"><div class="sheet narrow" role="dialog" aria-modal="true"><h2 style="font-size:22px;margin-bottom:8px">Emin misiniz?</h2><p>${esc(msg)}</p><div class="actions"><button class="btn" data-act="onayHayir">Vazgeç</button><button class="btn pri" data-act="onayEvet">${esc(btn||"Evet")}</button></div></div></div>`); }); }
 function modalCiz(){
   if(!M){ $("#modal").innerHTML=""; document.body.style.overflow=""; return; }
-  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="personel"?perHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():M==="paket"?paketHTML():"";
+  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="personel"?perHTML():M==="izin"?izinHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():M==="paket"?paketHTML():"";
   const ov=$("#modal .ov:not(#onay-ov)"), sc=ov?ov.scrollTop:0;
   $("#modal").innerHTML=`<div class="ov" data-ovkapat="1"><div class="sheet${M==="satis"||M==="fis"||M==="kisayol"||M==="gider"||M==="sifre"||M==="randevu"||M==="ozet"?" narrow":""}" role="dialog" aria-modal="true">${html}</div></div>`;
   const nov=$("#modal .ov"); if(nov) nov.scrollTop=sc; document.body.style.overflow="hidden";
@@ -2203,6 +2218,16 @@ const ACT={
       teknisyenAdi:p.teknisyenAdi||"",aktif:p.aktifStr!=="Ayrıldı",not:String(p.not||"").trim(),hareketler:p.hareketler||[],izinler:p.izinler||[],olusturma:eski.olusturma||Date.now()});
     toast("Personel kaydedildi"); kapat(); },
   perSil:async()=>{ if(!await onay(`${F.ad} ve tüm ödeme/izin kayıtları silinsin mi?`,"Sil")) return; await del("personel",F.id); toast("Personel silindi"); kapat(); },
+  izinAc:async d=>{ if(!sb){ toast("İzinler yalnız bulut modunda ayarlanır"); return; }
+    const {data,error}=await sb.rpc("akcan_izin_liste"); if(error){ toast(hataMesaj(error)); return; }
+    const r=(data||[]).find(x=>String(x.eposta||"").toLowerCase()===String(d.v).toLowerCase()); if(!r){ toast("Kullanıcı bulunamadı"); return; }
+    const v=r.varsayilan||[], sec=[...new Set(v.filter(k=>!(r.izin_cikar||[]).includes(k)).concat(r.izin_ekle||[]))];
+    const k=((AY.kullanicilar||{}).liste||[]).find(x=>x.eposta===d.v)||{};
+    F={uid:r.user_id,eposta:r.eposta,ad:k.ad||"",rol:r.rol,varsayilan:v,secili:sec}; M="izin"; modalCiz(); },
+  izinVarsayilan:()=>{ F.secili=F.varsayilan.slice(); modalCiz(); },
+  izinKaydet:async()=>{ const ekle=F.secili.filter(k=>!F.varsayilan.includes(k)), cikar=F.varsayilan.filter(k=>!F.secili.includes(k));
+    const {error}=await sb.rpc("akcan_izin_ayarla",{p_user_id:F.uid,p_ekle:ekle,p_cikar:cikar}); if(error){ toast(hataMesaj(error)); return; }
+    toast("İzinler kaydedildi — kişi programı yeniden açınca geçerli olur"); kapat(); },
   giderYeni:()=>{ F={id:null,tarihStr:dInput(Date.now()),kategori:"",tutar:"",odeme:"Nakit",depo:UI.kasaDepo!=="Tümü"?UI.kasaDepo:"",aciklama:""}; M="gider"; modalCiz(); const el=$("#g-tutar"); if(el) el.focus(); },
   giderAc:d=>{ const g=S.giderler[d.id]; if(!g) return; F=Object.assign({},g,{tarihStr:dInput(g.tarih)}); M="gider"; modalCiz(); },
   giderKatSec:d=>{ F.kategori=d.v; modalCiz(); },
@@ -2317,7 +2342,8 @@ const ACT={
   onayHayir:()=>{ const o=$("#onay-ov"); if(o) o.remove(); if(onayCb){const c=onayCb;onayCb=null;c(false);} }
 };
 
-for(const k of ["bhYenidenGonder","bhBelirsizKarar","isSil","musSil","aracSil","stokSil","satisIptal","tahSil","giderSil","randevuSil","yedekSimdi","yedekIndir","yedekListe","alisKaydet","alisIptal","tedOdemeKaydet","ayarKaydet","bhKaydet","kulEkle","kulCikar"]){ const f=ACT[k]; if(f) ACT[k]=(...a)=>YON()?f(...a):toast("Bu işlem için yönetici yetkisi gerekir"); }
+const ACT_IZIN={isSil:"sil",musSil:"sil",aracSil:"sil",stokSil:"sil",giderSil:"sil",randevuSil:"sil",paketSil:"sil",perSil:"sil",satisIptal:"iptal",alisIptal:"iptal",alisKaydet:"alislar",tedOdemeKaydet:"tedarikciler"};
+for(const k of ["bhYenidenGonder","bhBelirsizKarar","isSil","musSil","aracSil","stokSil","satisIptal","tahSil","giderSil","randevuSil","paketSil","perSil","yedekSimdi","yedekIndir","yedekListe","alisKaydet","alisIptal","tedOdemeKaydet","ayarKaydet","bhKaydet","kulEkle","kulCikar","izinAc","izinKaydet"]){ const f=ACT[k]; if(f) ACT[k]=(...a)=>(ACT_IZIN[k]?izinVar(ACT_IZIN[k]):YON())?f(...a):toast(ACT_IZIN[k]?"Bu işlem için yönetici yetkisi ya da izin gerekir":"Bu işlem için yönetici yetkisi gerekir"); }
 document.addEventListener("click",e=>{ const a=e.target.closest&&e.target.closest("a[data-rhat]"); if(!a) return; const x=S.randevular[a.dataset.rhat]; if(x) put("randevular",x.id,Object.assign({},x,{hatirlatildi:Date.now()})).then(renderSoon).catch(()=>{}); },true);
 document.addEventListener("click",e=>{
   if(!e.target.closest(".gsearch")) genelKapat();
@@ -2383,6 +2409,7 @@ document.addEventListener("change",e=>{
   const t=e.target, d=t.dataset;
   if(d.durumId){ durumDegistir(d.durumId,t.value); return; }
   if(d.bhk!==undefined&&t.id){ TASLAK[t.id]=t.value; return; }
+  if(d.izin!==undefined&&M==="izin"&&F){ const k=d.izin; F.secili=t.checked?[...new Set(F.secili.concat(k))]:F.secili.filter(x=>x!==k); modalCiz(); return; }
   if(d.sipsec!==undefined){ if(t.checked) SIP.sec[d.sipsec]=true; else delete SIP.sec[d.sipsec]; const a=$('[data-act="sipAlisAc"]'); if(a){ const n=Object.keys(SIP.sec).length; a.disabled=!n; } render(); return; }
   if(d.sipdepo!==undefined){ SIP.depo=t.value==="Tümü"?"":t.value; render(); return; }
   if(d.siphedef!==undefined){ SIP.hedef=Math.max(1,Math.round(num(t.value))||14); render(); return; }
@@ -2711,7 +2738,7 @@ function paketHTML(){
     <div class="drop" style="max-width:560px"><input id="p-ks" data-pks="1" placeholder="Stoktan ekle: kod, ad ya da OEM" autocomplete="off"><div id="p-dd"></div></div>
     <div class="tw" style="margin-top:10px" id="p-kal">${paketKalemHTML()}</div>
     <p style="margin:8px 0 0">Bugünkü fiyatlarla toplam: <b id="p-tot">${TL(paketTutar(p))}</b></p></div>
-  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger yon-only" data-act="paketSil">Sil</button>`}</div><button class="btn" data-act="paketKapat">Vazgeç</button><button class="btn pri" data-act="paketKaydet">Kaydet</button></div>`;
+  <div class="actions"><div class="l">${yeni?"":`<button class="btn danger sil-only" data-act="paketSil">Sil</button>`}</div><button class="btn" data-act="paketKapat">Vazgeç</button><button class="btn pri" data-act="paketKaydet">Kaydet</button></div>`;
 }
 function paketIsHTML(){
   const P=list("paketler");
@@ -2850,7 +2877,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

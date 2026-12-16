@@ -68,7 +68,8 @@ jobs:
             # Ortak dosya değiştiyse hepsini dağıt
             if echo "$LISTE" | grep -qx "_shared"; then LISTE=$(ls supabase/functions); fi
           fi
-          LISTE=$(for f in $LISTE; do [ -f "supabase/functions/$f/index.ts" ] && [ "$f" != "bh-test" ] && echo "$f"; done)
+          # Silinmiş fonksiyon klasörü (index.ts yok) listeden çıkarılır; döngü hata kodu döndürmez.
+          LISTE=$(for f in $LISTE; do if [ -f "supabase/functions/$f/index.ts" ] && [ "$f" != "bh-test" ]; then echo "$f"; fi; done)
           echo "liste=$(echo $LISTE)" >> "$GITHUB_OUTPUT"
           echo "Dağıtılacak: ${LISTE:-yok}"
       - name: Secret kontrolü

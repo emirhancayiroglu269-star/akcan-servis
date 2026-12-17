@@ -74,7 +74,7 @@ const sahte = path.join(__dirname, "_bh_sahte.mjs");
 
   // 4) Faturalaşmış alış iptal edilirse
   await kur();
-  S.koy("alislar", "A1", { no: "ALS-1", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", ad: "Yağ filtresi", adet: 2, fiyat: 50, kdv: 20 }], odemeler: [{ t: 12, tutar: 120, yontem: "Nakit" }], iptal: false, bhAktarildi: false, guncelleme: 1 });
+  S.koy("alislar", "A1", { no: "ALS-1", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", ad: "Yağ filtresi", adet: 2, fiyat: 50, kdv: 20 }], odemeler: [{ t: 12, tutar: 120, yontem: "Nakit" }], iptal: false, bhAktarildi: false, guncelleme: 1, bhGuid: "ESKI-ALS-1" }); // daha önce gönderilmiş alış taslağı (17.12.2026 sonrası alış faturası gönderilmez)
   await B.isle("alislar", "A1"); r = S.al("alislar", "A1"); r.bhFaturali = true; S.koy("alislar", "A1", r); S.durum.bh = [];
   S.koy("alislar", "A1", { ...r, iptal: true, bhAktarildi: false });
   await B.isle("alislar", "A1");

@@ -179,7 +179,7 @@ const sahte = path.join(__dirname, "_bh_sahte.mjs");
   await B.isle("alislar", "A1");
   S.programYazar("alislar", "A1", { ...S.al("alislar", "A1"), odemeler: [{ t: 3, tutar: 600, yontem: "Nakit" }], bhAktarildi: false });
   await B.isle("alislar", "A1");
-  ok("13. alışta ödeme eklenince fatura tekrarlanmaz, ödeme bir kez gider", fatura() === 1 && S.durum.bh.filter((x) => x.path === "/b2b/AddSupplierPayment").length === 1, tumIstekler());
+  ok("13. alış faturası BizimHesap'a gönderilmez (17.12.2026), ödeme bir kez gider", fatura() === 0 && S.durum.bh.filter((x) => x.path === "/b2b/AddSupplierPayment").length === 1, tumIstekler());
 
   // 14) Müşteri ödemesi: eş zamanlı iki gönderimde tek tahsilat
   await kur(); S.durum.gecikme = 20;

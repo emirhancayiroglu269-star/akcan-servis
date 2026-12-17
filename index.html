@@ -1806,6 +1806,7 @@ function alisHTML(){
   const sip=f.tedarikciAd?bekleyenSiparisler().filter(({x})=>low(x.tedarikci).trim()===low(f.tedarikciAd).trim()&&!(f.siparisRef||[]).some(s=>s.sid===x.id)):[];
   return `<div class="hd"><h2>${yeni?"Alış faturası":esc(f.no)} ${f.iptal?pill("İptal"):""}</h2><button class="btn" data-act="kapat">Kapat</button></div>
   ${f.bhUyari&&f.id?bhDurumHTML(f):f.bhHata?`<div class="banner bad">BizimHesap'a gönderilemedi: ${esc(f.bhHata)}</div>`:""}
+  <div class="banner" style="background:var(--info-soft);color:var(--info)">Alış faturası BizimHesap'a <b>gönderilmez</b>. Faturayı BizimHesap'ta girin (e-faturaysa "Gelen e-faturalar"dan doğru tedarikçiye). Buradaki kayıt programdaki stok, maliyet ve sipariş takibi içindir; ödemeler BizimHesap'a tedarikçi ödemesi olarak gider.</div>
   <div class="fg">
     <label class="f">Tedarikçi<input id="al-ted" data-m="tedarikciAd" list="dl-tedl" value="${esc(f.tedarikciAd||"")}" autocomplete="off" placeholder="BizimHesap'taki tedarikçi"></label>
     <label class="f">Fatura no<input id="al-fno" data-m="faturaNo" value="${esc(f.faturaNo||"")}"></label>

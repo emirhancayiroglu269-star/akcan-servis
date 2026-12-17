@@ -466,25 +466,12 @@ async function alisGonder(r: Rec) {
     uyarilar.push(r.bhFaturali ? DEGISTI_UYARI_FATURA : DEGISTI_UYARI_TASLAK);
   } else if (!r.bhGuid && yarim.includes("belge")) {
     uyarilar.push(YARIM_UYARI);
-  } else if (!r.bhGuid) {
-    const kalemler = (r.kalemler || []).filter((k: Rec) => num(k.adet) > 0);
-    if (!kalemler.length) throw new Error("Kalem yok");
-    let N = 0, T = 0; const details: Rec[] = [];
-    for (const k of kalemler) {
-      const st = k.stokId ? await getDoc("stok", k.stokId) : null;
-      const kdv = num(k.kdv), adet = num(k.adet), net = r2(adet * num(k.fiyat)), tax = r2(net * kdv / 100);
-      N += net; T += tax;
-      details.push({ productId: st?.kod || k.kod || undefined, productName: st?.ad || k.ad, barcode: st?.barkod || undefined,
-        warehouseId: AYAR.depolar?.[r.depo] || undefined, taxRate: kdv, quantity: adet, unitPrice: r2(num(k.fiyat)), grossPrice: net, discount: 0, net, tax, total: r2(net + tax) });
-    }
-    const res = await niyetli("alislar", r, "belge", () => bhPostFirm("/b2b/addinvoice", {
-      invoiceNo: r.no, invoiceType: 5, note: `${r.no}${r.faturaNo ? " · Fatura " + r.faturaNo : ""} · Akcan Oto Servis alış`,
-      dates: { invoiceDate: bhTarih(r.tarih), dueDate: bhTarih(r.vade || r.tarih) },
-      customer: tedarikciBH(t, r.tedarikciAd), amounts: { currency: "TL", gross: r2(N), discount: 0, net: r2(N), tax: r2(T), total: r2(N + T) }, details,
-    }));
-    r.bhGuid = res.guid; r.bhFaturali = false; r.bhGonderim = Date.now(); r.bhBelgeOzet = ozet;
-    await yama("alislar", r, { bhGuid: r.bhGuid, bhFaturali: false, bhGonderim: r.bhGonderim, bhBelgeOzet: ozet, bhYarim: r.bhYarim });
   }
+  // 17.12.2026: Alış faturası artık BizimHesap'a GÖNDERİLMEZ. BizimHesap fatura API'si (addinvoice) faturanın
+  // sahibini yalnızca müşteri kartlarında cari koduna göre arıyor; tedarikçi kartına bağlayamıyor ve yeni bir
+  // müşteri kartı açıyor (ALS-261217-01 olayı). Alış faturası BizimHesap'ta girilir (Gelen e-faturalar).
+  // Daha önce gönderilmiş taslakların iptali (yukarıdaki dallar) ve tedarikçi ödemeleri (AddSupplierPayment,
+  // tedarikçi kimliğiyle doğru karta gider) aynen çalışır.
   const P: Para = { col: "alislar", r, alan: "bhGonderilenOdeme", niyet: "odeme", cari };
   const bel = await belirsizIsle(P, uyarilar);
   const yarimO: string[] = r.bhYarim || [];

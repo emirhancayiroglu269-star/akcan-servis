@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok("panelde onay bekleyen uyarısı", /müşteri onayı bekliyor/.test(d.querySelector(".uyari-bar").textContent));
   await A.panelSek({ v: "operasyon" }); await sleep(30);
   const op = d.querySelector("#main").textContent;
-  ok("servis paneli: onay, arıza, işlemde, maliyet ve kâr", /Müşteri onayı bekleyen/.test(op) && /Arıza tespiti bekleyen/.test(op) && /Bu ay parça maliyeti/.test(op) && /Bu ay servis kârı/.test(op));
+  ok("servis paneli: onay, arıza, işlemde, maliyet ve kâr", /Müşteri onayı bekleyen/.test(op) && /Arıza tespiti bekleyen/.test(op) && /Bu ay parça ve dış servis maliyeti/.test(op) && /Bu ay servis kârı/.test(op));
   ok("usta bazlı iş yükü", /Usta bazlı iş yükü/.test(op) && /ENES/.test(op) && /BERAT/.test(op));
   await A.panelSek({ v: "genel" });
   // kalite kontrol

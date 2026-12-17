@@ -101,7 +101,8 @@ const derle = async (giris, cikti) => esbuild.build({
 
   // Ek-1: alış — faturalaşmış (işaretsiz) alış iptali engellenir; faturalaşmamış alış tek kez iptal edilir
   await kur(); S.koy("tedarikciler", "T1", { ad: "Parçacı", bhId: "T1" });
-  const alis = (id, ek = {}) => ({ no: id, tedarikciId: "T1", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", ad: "Yağ filtresi", adet: 1, fiyat: 50, kdv: 20 }], odemeler: [{ t: 12, tutar: 60, yontem: "Nakit" }], iptal: false, bhAktarildi: false, guncelleme: 1, ...ek });
+  const alis = (id, ek = {}) => ({ no: id, tedarikciId: "T1", tarih: 1, depo: "Sultanbeyli", kalemler: [{ stokId: "P1", ad: "Yağ filtresi", adet: 1, fiyat: 50, kdv: 20 }], odemeler: [{ t: 12, tutar: 60, yontem: "Nakit" }], iptal: false, bhAktarildi: false, guncelleme: 1,
+    bhGuid: "ESKI-" + id, ...ek }); // 17.12.2026 sonrası alış faturası gönderilmez; iptal kuralları daha önce gönderilmiş taslaklar için sınanır
   r = await gonderVeFaturalastir("alislar", "A1", alis("A1"), "T1");
   S.programYazar("alislar", "A1", { ...r, iptal: true, bhAktarildi: false }); await B.isle("alislar", "A1");
   r = S.al("alislar", "A1");

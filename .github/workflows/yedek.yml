@@ -1,5 +1,8 @@
 # HARİCİ YEDEK + GERİ YÜKLEME PROVASI
-# - Her gece 04:37 (TR) ve elle çalıştırılabilir. Canlıya YAZMAZ; yalnızca okur.
+# - Günde bir yedek hedeflenir; elle de çalıştırılabilir. Canlıya YAZMAZ; yalnızca okur.
+# - GitHub zamanlanmış çalıştırmaları yoğunlukta saatlerce geciktirebiliyor ya da hiç başlatmayabiliyor
+#   (16.12'de 11 saat gecikti, 17.12'de hiç başlamadı). Bu yüzden gün içinde beş deneme saati var;
+#   her deneme önce son 20 saatte doğrulanmış bir yedek olup olmadığına bakar, varsa hiçbir şey yapmadan biter.
 # - Yedek AES-256 ile şifrelenir ve GitHub'da (Supabase dışında) 90 gün saklanır.
 #   Depo herkese açık olduğu için yedek ŞİFRESİZ asla yüklenmez.
 # - Her yedek aynı çalıştırmada boş bir PostgreSQL 17'ye geri yüklenip kaynakla birebir karşılaştırılır.
@@ -14,17 +17,47 @@ name: Yedek
 
 on:
   schedule:
-    - cron: "37 1 * * *"   # 01:37 UTC = 04:37 İstanbul
+    - cron: "37 1 * * *"    # 04:37 İstanbul (asıl saat)
+    - cron: "13 5 * * *"    # 08:13 İstanbul (yedek deneme)
+    - cron: "41 9 * * *"    # 12:41 İstanbul (yedek deneme)
+    - cron: "19 14 * * *"   # 17:19 İstanbul (yedek deneme)
+    - cron: "47 19 * * *"   # 22:47 İstanbul (yedek deneme)
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read   # yalnızca "son 20 saatte yedek var mı" kontrolü için
 
 concurrency: { group: yedek, cancel-in-progress: false }
 
 jobs:
+  gerek:
+    name: Bugün yedek gerekli mi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      gerekli: ${{ steps.k.outputs.gerekli }}
+    steps:
+      - id: k
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then echo "Elle başlatıldı: yedek alınacak."; echo "gerekli=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          sinir=$(date -u -d '20 hours ago' +%s)
+          var=0
+          # Son 20 saatte oluşturulmuş "akcan-yedek" dosyası olan ve tamamı başarılı (geri yükleme provası dahil) çalıştırma var mı?
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=akcan-yedek&per_page=20" --jq ".artifacts[] | select(.expired|not) | select((.created_at|fromdateiso8601) >= $sinir) | .workflow_run.id"); do
+            s=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion')
+            echo "Çalıştırma $run: $s"
+            if [ "$s" = "success" ]; then var=1; fi
+          done
+          if [ "$var" = "1" ]; then echo "Son 20 saatte doğrulanmış yedek var; bu deneme atlanıyor."; echo "gerekli=false" >> "$GITHUB_OUTPUT";
+          else echo "Son 20 saatte doğrulanmış yedek yok; yedek alınacak."; echo "gerekli=true" >> "$GITHUB_OUTPUT"; fi
+
   yedek:
     name: Yedek al (şifreli)
+    needs: gerek
+    if: needs.gerek.outputs.gerekli == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:

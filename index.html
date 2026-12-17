@@ -1801,6 +1801,20 @@ function alisKalemHTML(){
 }
 function alisTopHTML(){ const h=alisTop(F), od=alisOdenen(F); return `<span class="muted">KDV hariç</span><span>${TL(h.net)}</span><span class="muted">KDV</span><span>${TL(h.kdv)}</span><span class="big">Toplam</span><span class="big">${TL(h.genel)}</span><span class="muted">Ödenen</span><span>${TL(od)}</span><span class="muted">Kalan</span><span><b>${TL(h.genel-od)}</b></span>`; }
 function alisToplamYenile(){ const t=$("#al-tot"); if(t) t.innerHTML=alisTopHTML(); F.kalemler.forEach((k,i)=>{ const c=document.getElementById("al-tut-"+i); if(c) c.textContent=TL(num(k.adet)*num(k.fiyat)); }); }
+// Tedarikçi adı eşleştirme: büyük/küçük harf, nokta, tırnak ve fazla boşluk fark etmez; tek kısmi eşleşme önerilir
+const tedNorm=s=>low(String(s||"")).replace(/ı/g,"i").replace(/[.,'"’`´\-\/]/g," ").replace(/\s+/g," ").trim();
+function tedBul(ad){ const n=tedNorm(ad); if(!n) return {t:null,oneri:[]}; const T=list("tedarikciler");
+  const tam=T.find(x=>tedNorm(x.ad)===n); if(tam) return {t:tam,oneri:[]};
+  const oneri=T.filter(x=>tedNorm(x.ad).includes(n)).sort((a,b)=>String(a.ad).localeCompare(String(b.ad),"tr")).slice(0,6);
+  return {t:oneri.length===1&&n.length>=4?oneri[0]:null,oneri}; }
+function alisTedDurumHTML(){ const f=F; if(!f) return "";
+  if(f.tedarikciId&&S.tedarikciler[f.tedarikciId]) return `<p style="font-size:13px;margin:6px 0 0;color:var(--ok)">✓ BizimHesap tedarikçisi: <b>${esc(S.tedarikciler[f.tedarikciId].ad)}</b></p>`;
+  if(!String(f.tedarikciAd||"").trim()) return "";
+  const {oneri}=tedBul(f.tedarikciAd);
+  if(oneri.length) return `<div style="font-size:13px;margin:6px 0 0"><span class="muted">Tam eşleşme yok. Bunlardan biri mi?</span><div class="toolbar" style="margin:4px 0 0;flex-wrap:wrap">${oneri.map(x=>`<button class="btn sm" data-act="alisTedSec" data-id="${esc(x.id)}">${esc(x.ad)}</button>`).join("")}</div></div>`;
+  return `<p class="late" style="font-size:13px;margin:6px 0 0">Bu ad BizimHesap tedarikçi listesinde yok. Tedarikçi BizimHesap'ta yoksa önce orada açın; 5 dakika içinde buraya gelir. Sonra listeden seçin.</p>`; }
+function alisTedCoz(yaz){ if(!F||M!=="alis") return; const r=tedBul(F.tedarikciAd); if(r.t){ F.tedarikciId=r.t.id; F.tedarikciAd=r.t.ad; if(yaz){ const i=$("#al-ted"); if(i) i.value=r.t.ad; } } else F.tedarikciId=null;
+  const el=$("#al-ted-durum"); if(el) el.innerHTML=alisTedDurumHTML(); }
 function alisHTML(){
   const f=F, yeni=!f.id, T=list("tedarikciler").sort((a,b)=>String(a.ad).localeCompare(String(b.ad),"tr"));
   const sip=f.tedarikciAd?bekleyenSiparisler().filter(({x})=>low(x.tedarikci).trim()===low(f.tedarikciAd).trim()&&!(f.siparisRef||[]).some(s=>s.sid===x.id)):[];
@@ -1815,7 +1829,7 @@ function alisHTML(){
     <label class="f">Depo<select id="al-depo" data-m="depo">${opt(depolar(),f.depo)}</select></label>
   </div>
   <datalist id="dl-tedl">${T.map(t=>`<option value="${esc(t.ad)}">${esc(t.tel||"")}</option>`).join("")}</datalist>
-  ${f.tedarikciAd&&!f.tedarikciId?`<p class="muted" style="font-size:13px;margin:6px 0 0">Bu ad BizimHesap tedarikçi listesinde yok; BizimHesap'ta yeni kart açılabilir. Mümkünse listeden seçin.</p>`:""}
+  <div id="al-ted-durum">${alisTedDurumHTML()}</div>
   ${sip.length?`<div class="muted" style="font-size:13px;font-weight:600;margin-top:10px">Bu tedarikçiden bekleyen parçalar</div><div class="hizli">${sip.map(({r,x})=>`<button class="chip" data-act="alisSiparisEkle" data-id="${esc(r.id)}" data-v="${esc(x.id)}">+ ${esc(x.ad||"Parça")} <small>${esc(plakaFmt(r.plaka))}</small></button>`).join("")}</div>`:""}
   <div class="sec"><h3>Ürünler</h3>
     <div class="drop" style="max-width:520px"><input id="al-ks" data-aks="1" placeholder="Stoktan ekle: barkod, kod, ad ya da OEM (Enter ile ekler)" autocomplete="off"><div id="al-dd"></div></div>
@@ -2375,6 +2389,7 @@ const ACT={
       F.kalemler.push({stokId:r.st.id,kod:r.st.kod||"",ad:r.st.ad,adet:ad,fiyat:t&&t.fiyat?t.fiyat:num(r.st.alis),kdv:r.st.kdv==null?20:num(r.st.kdv)}); }
     const teds=[...new Set(rs.map(r=>(T[r.st.id]||{}).ad||""))]; if(teds.length===1&&teds[0]){ const t=T[rs[0].st.id]; F.tedarikciAd=t.ad; F.tedarikciId=t.id; }
     F.not="Sipariş önerisinden"; SIP.sec={}; modalCiz(); },
+  alisTedSec:d=>{ const x=S.tedarikciler[d.id]; if(!x||!F) return; F.tedarikciId=x.id; F.tedarikciAd=x.ad; modalCiz(); },
   alisYeni:()=>{ F={id:null,tedarikciId:null,tedarikciAd:"",faturaNo:"",tarihStr:dInput(Date.now()),vadeStr:"",depo:depolar()[0]||"",kalemler:[],odemeler:[],not:"",alisGuncelle:true,siparisRef:[]}; M="alis"; modalCiz(); },
   alisAc:d=>{ const a=S.alislar[d.id]; if(!a) return; F=JSON.parse(JSON.stringify(a)); F.tarihStr=dInput(a.tarih); F.vadeStr=a.vade?dInput(a.vade):""; F.kalemler=F.kalemler||[]; F.odemeler=F.odemeler||[]; M="alis"; modalCiz(); },
   alisKalemEkle:d=>alisKalemEkle(S.stok[d.id]),
@@ -2393,8 +2408,9 @@ const ACT={
     }
     const i=F.odemeler.indexOf(o); if(i<0) return; F.odemeler.splice(i,1); modalCiz(); },
   alisKaydet:async(d,el)=>{ const f=F;
-    const ted=list("tedarikciler").find(t=>low(t.ad).trim()===low(f.tedarikciAd).trim());
     if(!String(f.tedarikciAd||"").trim()){ toast("Tedarikçi seçin"); return; }
+    const ted=(f.tedarikciId&&S.tedarikciler[f.tedarikciId])||tedBul(f.tedarikciAd).t;
+    if(!ted){ toast("Tedarikçiyi listeden seçin. BizimHesap'ta yoksa önce orada açın."); const i=$("#al-ted"); if(i) i.focus(); return; }
     f.kalemler=f.kalemler.filter(k=>String(k.ad||"").trim()&&num(k.adet)>0);
     if(!f.kalemler.length){ toast("En az bir ürün ekleyin"); return; }
     if(el){ el.disabled=true; el.textContent="Kaydediliyor…"; }
@@ -2772,7 +2788,7 @@ document.addEventListener("input",e=>{
   if(d.k!==undefined&&F){ const [i,k]=d.k.split("."); F.kalemler[+i][k]=t.value; isToplamYenile(); return; }
   if(d.ks!==undefined){ const res=stokAra(t.value,8), dd=$("#f-dd");
     dd.innerHTML=res.length?`<div class="dd">${res.map(s=>`<div data-act="kalemEkle" data-id="${esc(s.id)}">${muadilEtiket(s)}<b>${esc(s.kod||"")}</b> ${esc(s.ad)} <small>${depoOzet(s,F.depo)} · ${TL(s.satis)}</small></div>`).join("")}</div>`:""; return; }
-  if(d.m!==undefined&&F){ F[d.m]=t.value; return; }
+  if(d.m!==undefined&&F){ F[d.m]=t.value; if(d.m==="tedarikciAd"&&M==="alis"){ F.tedarikciId=null; const r=tedBul(t.value); if(r.t&&tedNorm(r.t.ad)===tedNorm(t.value)) F.tedarikciId=r.t.id; const el=$("#al-ted-durum"); if(el) el.innerHTML=alisTedDurumHTML(); } return; }
   if(d.ar!==undefined&&F){ F[d.ar]=t.type==="date"?fromInput(t.value):t.value; return; }
   if(d.st!==undefined&&F){ F[d.st]=t.value; return; }
   if(d.sq!==undefined&&F){ F.miktar=F.miktar||{}; F.miktar[d.sq]=t.value; return; }
@@ -2783,6 +2799,7 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",e=>{
   const t=e.target, d=t.dataset;
+  if(t.id==="al-ted"&&F&&M==="alis"){ F.tedarikciAd=t.value; alisTedCoz(true); modalCiz(); return; }
   if(d.durumId){ durumDegistir(d.durumId,t.value); return; }
   if(d.bhk!==undefined&&t.id){ TASLAK[t.id]=t.value; return; }
   if(d.izin!==undefined&&M==="izin"&&F){ const k=d.izin; F.secili=t.checked?[...new Set(F.secili.concat(k))]:F.secili.filter(x=>x!==k); modalCiz(); return; }

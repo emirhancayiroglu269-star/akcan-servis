@@ -478,7 +478,9 @@ async function alisGonder(r: Rec) {
         warehouseId: AYAR.depolar?.[r.depo] || undefined, taxRate: kdv, quantity: adet, unitPrice: r2(num(k.fiyat)), grossPrice: net, discount: 0, net, tax, total: r2(net + tax) });
     }
     const res = await niyetli("alislar", r, "belge", () => bhPostFirm("/b2b/addinvoice", {
-      invoiceNo: r.no, invoiceType: 5, note: `${r.no}${r.faturaNo ? " · Fatura " + r.faturaNo : ""} · Akcan Oto Servis alış`,
+      // Belge no: tedarikçinin fatura numarası (yoksa program no). Açıklama: program no (ALS-...);
+      // faturalaşma kontrolü ve bh-hareket programNo eşleşmesi açıklamadaki program numarasına bakar.
+      invoiceNo: String(r.faturaNo || "").trim() || r.no, invoiceType: 5, note: r.no,
       dates: { invoiceDate: bhTarih(r.tarih), dueDate: bhTarih(r.vade || r.tarih) },
       customer: tedarikciBH(t, r.tedarikciAd), amounts: { currency: "TL", gross: r2(N), discount: 0, net: r2(N), tax: r2(T), total: r2(N + T) }, details,
     }));

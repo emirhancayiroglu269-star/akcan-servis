@@ -1787,7 +1787,7 @@ V.alislar=()=>{
   return ust+`<div class="toolbar chips">${ar.map(([k,t])=>`<button class="chip ${UI.alisAralik===k?"on":""}" data-act="alisAralik" data-v="${k}">${t}</button>`).join("")}</div>
   <div class="tiles"><div class="tile hl"><div class="k">Alış (${rs.filter(a=>!a.iptal).length} fatura, KDV dahil)</div><div class="v">${TL(top)}</div></div><div class="tile"><div class="k">Ödenen</div><div class="v">${TL(od)}</div></div><div class="tile"><div class="k">Ödenmemiş</div><div class="v">${TL(top-od)}</div></div></div>
   <div class="card"><div class="list">${rs.map(a=>{ const h=alisTop(a); return `<div class="row" tabindex="0" data-act="alisAc" data-id="${esc(a.id)}"><div class="lead" style="font-variant-numeric:tabular-nums">${tarih(a.tarih)}</div><div class="main"><div class="t1">${esc(a.tedarikciAd||"-")}</div><div class="t2">${esc(a.no)}${a.faturaNo?" · Fatura "+esc(a.faturaNo):""} · ${esc(a.depo||"")} · ${(a.kalemler||[]).length} kalem</div></div><div class="end"><b>${TL(h.genel)}</b><div class="t2">${alisBhDurum(a)}</div></div></div>`; }).join("")||`<div class="empty">Bu aralıkta alış faturası yok.</div>`}</div></div>
-  <p class="muted" style="font-size:13px">Alış faturası girildiğinde stok seçilen depoda artar. Tedarikçinin BizimHesap'ta cari kodu varsa fatura BizimHesap'a alış taslağı olarak gider; yoksa BizimHesap'ta girin. Ödemeler BizimHesap'a tedarikçi ödemesi olarak gider. Alış fiyatları yalnızca yöneticiye görünür.</p>`;
+  <p class="muted" style="font-size:13px">Alış faturası girildiğinde stok seçilen depoda artar. Fatura BizimHesap'a gönderilmez; BizimHesap'ta girin (e-faturaysa "Gelen e-faturalar"dan). Ödemeler BizimHesap'a tedarikçi ödemesi olarak gider. Alış fiyatları yalnızca yöneticiye görünür.</p>`;
 };
 function alisKalemHTML(){
   if(!F.kalemler.length) return `<div class="empty">Ürün ekleyin: kod, ad, barkod ya da OEM ile arayın.</div>`;
@@ -1808,8 +1808,7 @@ function tedBul(ad){ const n=tedNorm(ad); if(!n) return {t:null,oneri:[]}; const
   const oneri=T.filter(x=>tedNorm(x.ad).includes(n)).sort((a,b)=>String(a.ad).localeCompare(String(b.ad),"tr")).slice(0,6);
   return {t:oneri.length===1&&n.length>=4?oneri[0]:null,oneri}; }
 function alisTedDurumHTML(){ const f=F; if(!f) return "";
-  if(f.tedarikciId&&S.tedarikciler[f.tedarikciId]){ const x=S.tedarikciler[f.tedarikciId], kod=String(x.kod||"").trim();
-    return `<p style="font-size:13px;margin:6px 0 0;color:var(--ok)">✓ BizimHesap tedarikçisi: <b>${esc(x.ad)}</b>${kod?` · cari kodu ${esc(kod)}`:""}</p>${kod?"":`<p class="late" style="font-size:13px;margin:2px 0 0">Bu tedarikçinin BizimHesap'ta cari kodu yok; fatura BizimHesap'a gönderilmez.</p>`}`; }
+  if(f.tedarikciId&&S.tedarikciler[f.tedarikciId]) return `<p style="font-size:13px;margin:6px 0 0;color:var(--ok)">✓ BizimHesap tedarikçisi: <b>${esc(S.tedarikciler[f.tedarikciId].ad)}</b></p>`;
   if(!String(f.tedarikciAd||"").trim()) return "";
   const {oneri}=tedBul(f.tedarikciAd);
   if(oneri.length) return `<div style="font-size:13px;margin:6px 0 0"><span class="muted">Tam eşleşme yok. Bunlardan biri mi?</span><div class="toolbar" style="margin:4px 0 0;flex-wrap:wrap">${oneri.map(x=>`<button class="btn sm" data-act="alisTedSec" data-id="${esc(x.id)}">${esc(x.ad)}</button>`).join("")}</div></div>`;
@@ -1821,7 +1820,7 @@ function alisHTML(){
   const sip=f.tedarikciAd?bekleyenSiparisler().filter(({x})=>low(x.tedarikci).trim()===low(f.tedarikciAd).trim()&&!(f.siparisRef||[]).some(s=>s.sid===x.id)):[];
   return `<div class="hd"><h2>${yeni?"Alış faturası":esc(f.no)} ${f.iptal?pill("İptal"):""}</h2><button class="btn" data-act="kapat">Kapat</button></div>
   ${f.bhUyari&&f.id?bhDurumHTML(f):f.bhHata?`<div class="banner bad">BizimHesap'a gönderilemedi: ${esc(f.bhHata)}</div>`:""}
-  <div class="banner" style="background:var(--info-soft);color:var(--info)">Tedarikçinin BizimHesap'ta <b>cari kodu</b> varsa fatura BizimHesap'a o tedarikçiye alış taslağı olarak gider (belge no = fatura no, açıklama = ALS no). Kodu yoksa fatura gönderilmez; BizimHesap'ta girin. Ödemeler her durumda tedarikçi ödemesi olarak gider.</div>
+  <div class="banner" style="background:var(--info-soft);color:var(--info)">Alış faturası BizimHesap'a <b>gönderilmez</b>. Faturayı BizimHesap'ta girin (e-faturaysa "Gelen e-faturalar"dan doğru tedarikçiye). Buradaki kayıt programdaki stok, maliyet ve sipariş takibi içindir; ödemeler BizimHesap'a tedarikçi ödemesi olarak gider.</div>
   <div class="fg">
     <label class="f">Tedarikçi<input id="al-ted" data-m="tedarikciAd" list="dl-tedl" value="${esc(f.tedarikciAd||"")}" autocomplete="off" placeholder="BizimHesap'taki tedarikçi"></label>
     <label class="f">Fatura no<input id="al-fno" data-m="faturaNo" value="${esc(f.faturaNo||"")}"></label>

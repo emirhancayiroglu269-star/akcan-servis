@@ -17,6 +17,9 @@ union all
 select 'tablo:public.bh_ekstre', count(*), md5(coalesce(string_agg(id||'|'||coalesce(data::text,''), ';' order by id collate "C"), ''))
   from public.bh_ekstre
 union all
+select 'tablo:public.bh_veri', count(*), md5(coalesce(string_agg(kaynak||'|'||id||'|'||iz||'|'||data::text, ';' order by kaynak collate "C", id collate "C"), ''))
+  from public.bh_veri
+union all
 select 'tablo:private.akcan_user_roles', count(*), md5(coalesce(string_agg(user_id::text||'|'||role, ';' order by user_id::text collate "C"), ''))
   from private.akcan_user_roles
 union all

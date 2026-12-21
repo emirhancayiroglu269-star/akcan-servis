@@ -187,6 +187,17 @@
     return satirlar;
   }
 
+  /** Hesap hareket ekranının başlığı (hesap adı ve bakiyesi): BizimHesap'ın hesap listesinde olmayan POS hesapları için */
+  function hesapBaslikKaydi({ url, ad, bakiye, zaman }) {
+    const yol = yolAl(url);
+    if (!yol || !/^\/web\/ngn\/acc\/ngnaccount$/i.test(yol) || !sayfaOkunur(url)) return [];
+    const m = /[?&]guid=([0-9a-f]{32})/i.exec(String(url));
+    const temizAd = String(ad || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!m || !temizAd) return [];
+    const kayit = { ad: temizAd, bakiye: String(bakiye || "").trim().slice(0, 40) };
+    return [{ kaynak: "bh/hesap", id: m[1].toUpperCase(), iz: iz(kanon(kayit)), sayfa: yol, data: { kayit, url: yol, zaman } }];
+  }
+
   /** Aynı (kaynak,id) bir partide bir kez bulunmalı (PostgREST upsert kuralı) — sonuncusu kalır */
   function tekille(satirlar) {
     const m = new Map();
@@ -237,7 +248,7 @@
     "/web/ngn/org/ngnassets",
   ];
 
-  const api = { ENGEL, GIZLI_ALAN, BH_KOK, TUR, ADIMLAR, GUID, kaynakAyir, yolAl, jsonOkunur, sayfaOkunur, temizle, kanon, iz, kimlikBul, enBuyukDizi, jsonKayitlari, tabloKayitlari, tekille, KAYIT_SINIRI };
+  const api = { ENGEL, GIZLI_ALAN, BH_KOK, TUR, ADIMLAR, GUID, kaynakAyir, yolAl, jsonOkunur, sayfaOkunur, temizle, kanon, iz, kimlikBul, enBuyukDizi, jsonKayitlari, tabloKayitlari, hesapBaslikKaydi, tekille, KAYIT_SINIRI };
   kok.AKTARAN = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -61,9 +61,35 @@ do $$ begin
   then raise exception 'görünüm security_invoker değil'; end if;
 end $$;
 
--- Geri dönüş ve yeniden ileri
+-- 027: listede olmayan (POS) hesaplar: başlık kaydıyla adlı, yoksa "Hesap XXXXXX"
+\i supabase/migrations/027_bh_hesap_pos.sql
+\i supabase/migrations/027_bh_hesap_pos.sql
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',false);
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+insert into public.bh_veri(kaynak,id,iz,data) values
+ ('bh/hesap','152BFA23833A47509B2AA58AEEC4B12D','1','{"kayit":{"ad":"VELİBABA ÖDEAL POS","bakiye":"1.250,00"}}'),
+ ('bh/hesap','2B19E90CA2BB4AE09DFE2077A4CF845F','1','{"kayit":{"ad":"BAŞLIKTAKİ AD","bakiye":"9,00"}}'),
+ ('sayfa/web/ngn/acc/ngnaccount','iz:3','1','{"url":"/web/ngn/acc/ngnaccount?rc=1&guid=152bfa23833a47509b2aa58aeec4b12d","sira":0,"kayit":{"Tarih":"18.12.2026","İşlem":"Tahsilat","Borç":"1.250,00","Bakiye":"1.250,00"}}'),
+ ('sayfa/web/ngn/acc/ngnaccount','iz:4','1','{"url":"/web/ngn/acc/ngnaccount?rc=1&guid=ecf77ecf220149e48fa13ca9564aeb5f","sira":0,"kayit":{"Tarih":"18.12.2026","İşlem":"Tahsilat","Borç":"5,00","Bakiye":"5,00"}}');
+do $$ declare r record; begin
+  if (select count(*) from public.akcan_bh_hesaplar()) <> 3 then raise exception 'hesap sayısı %', (select count(*) from public.akcan_bh_hesaplar()); end if;
+  select * into r from public.akcan_bh_hesaplar() where guid='152BFA23833A47509B2AA58AEEC4B12D';
+  if r.ad<>'VELİBABA ÖDEAL POS' or r.tur<>'POS' or r.bakiye<>1250 or r.hareket<>1 then raise exception 'POS hesabı hatalı: %', row_to_json(r); end if;
+  select * into r from public.akcan_bh_hesaplar() where guid='ECF77ECF220149E48FA13CA9564AEB5F';
+  if r.ad<>'Hesap ECF77E' or r.bakiye is not null or r.hareket<>1 then raise exception 'adı bilinmeyen hesap hatalı: %', row_to_json(r); end if;
+  select * into r from public.akcan_bh_hesaplar() where guid='2B19E90CA2BB4AE09DFE2077A4CF845F';
+  if r.ad<>'ANA KASA' or r.bakiye<>-195442.6 then raise exception 'listedeki hesap başlıkla ezildi: %', row_to_json(r); end if;
+end $$;
+reset role;
+\i supabase/geri_donus/027_geri.sql
+do $$ begin if (select count(*) from public.bh_hesap) <> 1 then raise exception '027 geri dönüşü çalışmadı'; end if; end $$;
+\i supabase/migrations/027_bh_hesap_pos.sql
+
+-- Geri dönüş ve yeniden ileri (027 uygulanmışken doğrudan 026 geri dönüşü de çalışmalı)
 \i supabase/geri_donus/026_geri.sql
 do $$ begin if to_regclass('public.bh_belge') is not null or to_regprocedure('public.akcan_bh_urun_kar(date,date)') is not null then raise exception 'geri dönüş eksik'; end if;
   if to_regclass('public.bh_veri') is null then raise exception 'geri dönüş bh_veri''yi silmemeli'; end if; end $$;
 \i supabase/migrations/026_bh_gorunumler.sql
+\i supabase/migrations/027_bh_hesap_pos.sql
 select '026 bh görünümleri testleri TAMAM' as sonuc;

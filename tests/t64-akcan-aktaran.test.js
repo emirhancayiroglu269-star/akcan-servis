@@ -79,6 +79,11 @@ ok("tekrar eden başlık satırı atlanır", eks.length === 2, eks.length);
 ok("kalem satırı üst belgeye bağlanır", eks[1].data.kayit._ust && eks[1].data.kayit._ust["Belge No"] === "MSI1" && eks[1].data.kayit["Açıklama"] === "TERMOSTAT");
 ok("ekstre ekranı okunur, adımlarda kasa/banka ve belge ekranları var", A.sayfaOkunur(BH + "/web/ngn/rep/ngnaccountabstractdetails?rc=1&identity=X") && A.ADIMLAR.filter((a) => a.eylem === "belgeler").length === 3 && A.ADIMLAR.some((a) => a.eylem === "hesaplar"));
 
+// 6b) Hesap başlığı (POS hesapları)
+const hb = A.hesapBaslikKaydi({ url: BH + "/web/ngn/acc/ngnaccount?rc=1&guid=152bfa23833a47509b2aa58aeec4b12d", ad: " VELİBABA  ÖDEAL POS ", bakiye: "1.250,00" });
+ok("hesap başlığı kaydı: kimlik büyük harf, ad temiz", hb.length === 1 && hb[0].kaynak === "bh/hesap" && hb[0].id === "152BFA23833A47509B2AA58AEEC4B12D" && hb[0].data.kayit.ad === "VELİBABA ÖDEAL POS" && hb[0].data.kayit.bakiye === "1.250,00");
+ok("başka ekranda ya da adsız hesap başlığı kaydı yok", A.hesapBaslikKaydi({ url: BH + "/web/ngn/acc/ngnaccounts?guid=152bfa23833a47509b2aa58aeec4b12d", ad: "X", bakiye: "1" }).length === 0 && A.hesapBaslikKaydi({ url: BH + "/web/ngn/acc/ngnaccount?rc=1&guid=152bfa23833a47509b2aa58aeec4b12d", ad: " ", bakiye: "1" }).length === 0);
+
 // 7) Manifest: yalnız gereken izinler; eklenti dosyaları var
 const kok = path.join(__dirname, "..", "eklenti", "akcan-aktaran");
 const m = JSON.parse(fs.readFileSync(path.join(kok, "manifest.json"), "utf8"));

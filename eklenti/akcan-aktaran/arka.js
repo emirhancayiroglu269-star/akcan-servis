@@ -127,6 +127,10 @@ chrome.runtime.onMessage.addListener((m, gonderen, yanitla) => {
       const satirlar = A.tabloKayitlari({ url: m.url, tablolar: m.tablolar, sayfa: m.sayfa, zaman: Date.now() });
       await kuyrugaEkle(satirlar);
       yanitla({ ok: true, n: satirlar.length });
+    } else if (m.tip === "hesapBaslik") {
+      const satirlar = A.hesapBaslikKaydi({ url: m.url, ad: m.ad, bakiye: m.bakiye, zaman: Date.now() });
+      await kuyrugaEkle(satirlar);
+      yanitla({ ok: true, n: satirlar.length });
     } else if (m.tip === "belgeListesi") {
       yanitla(await belgeListesi(m.liste || [], m.sinir));
     } else if (m.tip === "adimBitti") {

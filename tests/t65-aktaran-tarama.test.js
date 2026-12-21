@@ -48,7 +48,7 @@ const yuklendi = async () => { await dinle.guncel(7, { status: "complete" }); aw
   ok("ilk ekran satışlar", sekmeGit[0] === BH + "/web/ngn/doc/ngnretailsales");
   ok("ikinci tarama reddedilir", !!(await gonder({ tip: "tara" })).hata);
   await yuklendi(); await bekle(20);
-  ok("ekran yüklenince adım gönderilir (belgeler, 3 sayfa)", sekmeMesaj.length === 1 && sekmeMesaj[0].eylem === "belgeler" && sekmeMesaj[0].maxSayfa === 3);
+  ok("ekran yüklenince adım gönderilir (belgeler, 3 sayfa, ekranın dönemi)", sekmeMesaj.length === 1 && sekmeMesaj[0].eylem === "belgeler" && sekmeMesaj[0].maxSayfa === 3 && sekmeMesaj[0].tumu === false);
   await yuklendi(); await bekle(20);
   ok("aynı adım iki kez gönderilmez", sekmeMesaj.length === 1);
 
@@ -81,7 +81,7 @@ const yuklendi = async () => { await dinle.guncel(7, { status: "complete" }); aw
   await gonder({ tip: "tara", kip: "derin" });
   ok("tüm geçmişte tedarikçi ekstreleri eklenir (geçersiz kimlik atlanır)", depo.tarama.adimlar.filter((a) => /ngnaccountabstractdetails\?rc=1&identity=8A85AD46A53A45B5BB43B5EF9ECC774C$/.test(a.yol)).length === 1 && depo.tarama.adimlar.filter((a) => /identity=/.test(a.yol)).length === 1);
   await yuklendi(); await bekle(20);
-  ok("tüm geçmişte belgeler 200 sayfa, 600 ayrıntı", sekmeMesaj[0].maxSayfa === 200 && sekmeMesaj[0].detaySiniri === 600);
+  ok("tüm geçmişte belgeler 200 sayfa, 1500 ayrıntı, en geniş dönem", sekmeMesaj[0].maxSayfa === 200 && sekmeMesaj[0].detaySiniri === 1500 && sekmeMesaj[0].tumu === true);
   while (depo.tarama) { await yuklendi(); await bitti({}, 7); }
   ok("tüm geçmiş tarihi kaydedilir", !!depo.tara.sonDerin);
 

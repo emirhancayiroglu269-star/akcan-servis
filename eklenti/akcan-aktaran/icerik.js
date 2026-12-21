@@ -86,7 +86,7 @@
       await tablolariOku();
       const sonuc = { ok: true, baglantilar: [] };
       if (m.eylem === "belgeler") {
-        const b = await komut("belgeler", { maxSayfa: m.maxSayfa });
+        const b = await komut("belgeler", { maxSayfa: m.maxSayfa, tumu: !!m.tumu });
         if (b.hata) sonuc.hata = b.hata;
         const liste = b.liste || [];
         sonuc.belge = liste.length;

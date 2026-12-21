@@ -84,7 +84,8 @@
     const boy = 100, enCok = Math.max(1, Math.min(200, Number(k.maxSayfa) || 3));
     const liste = [];
     for (let s = 0; s < enCok; s++) {
-      const govde = Object.assign({}, sablon, { start: s * boy, length: boy, includeCanceled: "1" });
+      // Tüm geçmişte dönem filtresi en geniş seçenek (8); kısa taramada ekranın kendi dönemi
+      const govde = Object.assign({}, sablon, { start: s * boy, length: boy, includeCanceled: "1" }, k.tumu ? { documentSearchCalendarType: 8 } : {});
       const y = await oku("POST", "/api/AngularControllers/retails/GetAllDocuments", JSON.stringify(govde));
       const satirlar = y && Array.isArray(y.data) ? y.data : null;
       if (!satirlar) return { hata: "liste okunamadı", liste };

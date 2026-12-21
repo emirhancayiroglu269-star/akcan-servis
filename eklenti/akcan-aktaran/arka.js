@@ -205,7 +205,7 @@ async function adimGonder(tarama) {
   tarama.gonderildi = true; tarama.son = Date.now();
   await depo.koy({ tarama });
   await durumYaz({ tarama: `${derin ? "tüm geçmiş " : ""}${tarama.sira + 1}/${tarama.adimlar.length}` });
-  chrome.tabs.sendMessage(tarama.sekme, { tip: "adim", eylem: a.eylem || null, maxSayfa: derin ? 200 : 3, detaySiniri: derin ? 600 : 150 }).catch(() => {});
+  chrome.tabs.sendMessage(tarama.sekme, { tip: "adim", eylem: a.eylem || null, maxSayfa: derin ? 200 : 3, detaySiniri: derin ? 1500 : 150, tumu: derin }).catch(() => {});
 }
 
 async function adimBitti(sekmeId, sonuc) {

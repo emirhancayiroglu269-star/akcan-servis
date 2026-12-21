@@ -244,7 +244,7 @@ const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"
 const S={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},personel:{},bhhareket:{},maliyet:{},ayarlar:Object.assign({},DEF_AYAR)};
 let db=null, dl=null, mod="yukleniyor", yuklemeHata="", yuklenen=new Set();
 let view=hashView();
-const UI={q:{isemirleri:"",araclar:"",musteriler:"",stok:"",satis:"",bhhareket:""},bhAralik:"bugun",bhTip:"Tümü",kasaGun:"",kasaDepo:"Tümü",kasaSayim:"",kasaAcilis:"",kasaNot:"",giderAralik:"ay",giderKat:"Tümü",alisSekme:"fatura",alisAralik:"ay",randevuGun:"",durum:"Açık",stokF:"Tümü",
+const UI={q:{isemirleri:"",araclar:"",musteriler:"",stok:"",satis:"",bhhareket:"",bhalis:"",bhkalem:""},bhAralik:"bugun",bhSekme:"hareket",bhAcik:null,bhHesap:null,bhTip:"Tümü",kasaGun:"",kasaDepo:"Tümü",kasaSayim:"",kasaAcilis:"",kasaNot:"",giderAralik:"ay",giderKat:"Tümü",alisSekme:"fatura",alisAralik:"ay",randevuGun:"",durum:"Açık",stokF:"Tümü",
   rapor:{aralik:"ay",bas:"",bit:""},sepet:[],satisOdemeler:[],satisSekme:"satis",satisListeAralik:"bugun",satisListePer:"",satisDepo:"",satisMusteri:"",satisYontem:"Nakit",satisIndirim:0,satisKasa:"",satisKasaYon:"",isGorunum:"liste",isSekme:"arac"};
 let F=null, M=null; // açık form ve modal türü
 let IMPORT=null, SENK=null, YEDEKLER=null;
@@ -1085,7 +1085,99 @@ const bhRow=h=>`<div class="row" tabindex="0" ${h.musteriId?`data-act="musAc" da
     <div class="main"><div class="t1">${esc(h.musteriAd||"-")}</div>
       <div class="t2">${tarih(h.tarih)}${h.odeme?" · "+esc(h.odeme):""}${h.programNo?` · <b>Programdan: ${esc(h.programNo)}</b>`:" · BizimHesap'ta girildi"}${h.not&&!/^Satış\s*$/i.test(h.not)?" · "+esc(h.not.slice(0,80)):""}</div></div>
     <div class="end"><b>${TL(h.tutar)}</b></div></div>`;
+/* ---------- BizimHesap ham verisi (Akcan Aktaran eklentisi; 026 görünümleri, yalnız yönetici) ---------- */
+const BHV={}; // anahtar → {veri, hata, zaman, yukleniyor}
+const bhIso=ms=>{ if(!isFinite(ms)||ms<=0) return null; const d=new Date(ms); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+const bhTarih=t=>t?String(t).slice(8,10)+"."+String(t).slice(5,7)+"."+String(t).slice(0,4):"";
+async function bhvYukle(anahtar,rpc,arg,zorla){
+  if(!sb||!YON()) return;
+  const c=BHV[anahtar]=BHV[anahtar]||{};
+  if(c.yukleniyor) return;
+  if(!zorla&&(c.veri||c.hata)&&Date.now()-c.zaman<600000) return; // başarı da hata da 10 dk saklanır: döngü yok
+  c.yukleniyor=true;
+  try{ const {data,error}=await sb.rpc(rpc,arg); if(error) throw error; c.veri=data||[]; c.hata=""; }
+  catch(e){ c.hata=(e&&e.message)||String(e); c.veri=null; }
+  c.zaman=Date.now(); c.yukleniyor=false; if(view==="bhhareket") renderSoon();
+}
+function bhvDurum(anahtar,rpc,arg){
+  if(!sb) return {hata:"bulut bağlantısı yok (yalnız bulut modunda görünür)"};
+  const c=BHV[anahtar];
+  if(!c||(!c.veri&&!c.hata&&!c.yukleniyor)) { bhvYukle(anahtar,rpc,arg); return {bekle:true}; }
+  if(c.yukleniyor&&!c.veri) return {bekle:true};
+  if(c.hata) return {hata:c.hata};
+  return {veri:c.veri,zaman:c.zaman};
+}
+const bhvBekle=`<div class="card"><div class="empty">Yükleniyor…</div></div>`;
+const bhvHata=h=>`<div class="banner bad">BizimHesap verisi alınamadı: ${esc(h)}</div>`;
+const BH_SEKME=[["hareket","Hareketler"],["alis","Alış faturaları"],["hesap","Kasa / Banka"],["kalem","Satılan parçalar"]];
+const BH_ARALIK=[["bugun","Bugün"],["dun","Dün"],["hafta","Bu hafta"],["ay","Bu ay"],["gecenay","Geçen ay"],["tumu","Tümü"]];
+const bhAralikCip=()=>`<div class="toolbar chips">${BH_ARALIK.map(([k,t])=>`<button class="chip ${UI.bhAralik===k?"on":""}" data-act="bhAralik" data-v="${k}">${t}</button>`).join("")}</div>`;
+const bhNot=`<p class="muted" style="font-size:12px;margin:8px 0 0">Kaynak: Akcan Aktaran eklentisinin BizimHesap ekranlarından okuduğu veri (dükkân bilgisayarında mesai içinde iki saatte bir yenilenir). Yalnız görüntüleme; BizimHesap'a ya da programın kayıtlarına bir şey yazılmaz.</p>`;
+const bhAnahtar=(tur)=>{ const [b,e]=bhAralik(UI.bhAralik); return [tur+"|"+bhIso(b)+"|"+bhIso(e),{b:bhIso(b),e:bhIso(e)}]; };
+
+function bhAlisV(){
+  const [an,{b,e}]=bhAnahtar("alis"), d=bhvDurum(an,"akcan_bh_belgeler",{p_tur:"alis",p_bas:b,p_bit:e});
+  const ust=`${bhAralikCip()}<div class="toolbar"><input id="q-bhalis" class="search" data-q="bhalis" placeholder="Tedarikçi, belge no ya da parça ara" value="${esc(UI.q.bhalis||"")}"><button class="btn" data-act="bhvYenile">Yenile</button></div>`;
+  if(d.bekle) return ust+bhvBekle; if(d.hata) return ust+bhvHata(d.hata);
+  const q=low(UI.q.bhalis||"").trim();
+  let rs=d.veri.filter(r=>r.durum!=="İptal");
+  const iptal=d.veri.length-rs.length;
+  if(q) rs=rs.filter(r=>low([r.cari,r.belge_no,r.aciklama,...(r.kalemler||[]).map(k=>k.urun)].join(" ")).includes(q));
+  const top=rs.reduce((t,r)=>t+num(r.tutar),0), T={};
+  for(const r of rs){ const k=r.cari||"-"; T[k]=(T[k]||0)+num(r.tutar); }
+  const enCok=Object.entries(T).sort((x,y)=>y[1]-x[1]).slice(0,4);
+  const kalemsiz=rs.filter(r=>!r.detayli).length;
+  return ust+`<div class="tiles"><div class="tile hl"><div class="k">Alış (${rs.length} fatura)</div><div class="v">${TL(top)}</div></div>
+    ${enCok.map(([k,v])=>`<div class="tile"><div class="k">${esc(k.slice(0,40))}</div><div class="v">${TL(v)}</div></div>`).join("")}</div>
+  ${iptal?`<p class="muted" style="font-size:12px">${iptal} iptal fatura toplamlara katılmadı.</p>`:""}
+  ${kalemsiz?`<p class="muted" style="font-size:12px">${kalemsiz} faturanın kalemleri henüz okunmadı; eklenti sonraki taramalarda tamamlar.</p>`:""}
+  <div class="card"><div class="list">${rs.slice(0,500).map(r=>{ const acik=UI.bhAcik===r.guid;
+    return `<div class="row" tabindex="0" data-act="bhAc" data-id="${esc(r.guid)}"><div class="lead"><span class="pill p-Tamamlandı">${esc(r.durum||"")}</span></div>
+      <div class="main"><div class="t1">${esc(r.cari||"-")}</div><div class="t2">${bhTarih(r.tarih)}${r.belge_no?" · "+esc(r.belge_no):""} · ${(r.kalemler||[]).length} kalem</div>
+      ${acik?`<div class="tw" style="margin-top:6px"><table><thead><tr><th>Parça / hizmet</th><th class="n">Adet</th><th class="n">Birim (KDV hariç)</th><th class="n">KDV</th><th class="n">Tutar</th></tr></thead><tbody>${(r.kalemler||[]).map(k=>`<tr><td>${esc(k.urun||"")}${k.not&&k.not!==k.urun?`<div class="t2">${esc(k.not)}</div>`:""}</td><td class="n">${num(k.miktar)}</td><td class="n">${TL(k.birim)}</td><td class="n">%${num(k.kdv)}</td><td class="n">${TL(k.tutar)}</td></tr>`).join("")||`<tr><td colspan="5" class="muted">Kalemler henüz okunmadı.</td></tr>`}</tbody></table></div>`:""}</div>
+      <div class="end"><b>${TL(r.tutar)}</b></div></div>`; }).join("")||`<div class="empty">${d.veri.length?"Aramaya uyan fatura yok.":"Bu aralıkta BizimHesap alış faturası yok."}</div>`}</div></div>${bhNot}`;
+}
+
+function bhHesapV(){
+  const d=bhvDurum("hesaplar","akcan_bh_hesaplar",{});
+  const ust=`<div class="toolbar"><button class="btn" data-act="bhvYenile">Yenile</button></div>`;
+  if(d.bekle) return ust+bhvBekle; if(d.hata) return ust+bhvHata(d.hata);
+  const hs=d.veri.filter(h=>!h.gizli||h.hareket>0);
+  const sec=UI.bhHesap&&hs.find(h=>h.guid===UI.bhHesap)?UI.bhHesap:(hs[0]&&hs[0].guid);
+  let alt="";
+  if(sec){ const [b,e]=bhAralik(UI.bhAralik), an="hh|"+sec+"|"+bhIso(b)+"|"+bhIso(e), x=bhvDurum(an,"akcan_bh_hesap_hareketleri",{p_hesap:sec,p_bas:bhIso(b),p_bit:bhIso(e)}), h=hs.find(y=>y.guid===sec);
+    alt=`<h3 style="margin:14px 0 6px">${esc(h.ad)} <span class="muted" style="font:500 13px var(--body)">${esc(h.tur||"")} · bakiye ${TL(h.bakiye)}${h.ilk?` · okunan hareketler ${bhTarih(h.ilk)} – ${bhTarih(h.son)}`:""}</span></h3>${bhAralikCip()}`;
+    if(x.bekle) alt+=bhvBekle; else if(x.hata) alt+=bhvHata(x.hata); else {
+      const g=x.veri.reduce((t,r)=>t+num(r.borc),0), c=x.veri.reduce((t,r)=>t+num(r.alacak),0);
+      alt+=`<div class="tiles"><div class="tile"><div class="k">Giriş (${x.veri.filter(r=>num(r.borc)).length})</div><div class="v">${TL(g)}</div></div><div class="tile"><div class="k">Çıkış (${x.veri.filter(r=>num(r.alacak)).length})</div><div class="v">${TL(c)}</div></div><div class="tile hl"><div class="k">Net</div><div class="v">${TL(g-c)}</div></div></div>
+      <div class="card"><div class="tw"><table><thead><tr><th>Tarih</th><th>İşlem</th><th>Karşı hesap / cari</th><th>Açıklama</th><th class="n">Giriş</th><th class="n">Çıkış</th><th class="n">Bakiye</th></tr></thead><tbody>${x.veri.slice(0,800).map(r=>`<tr><td>${bhTarih(r.tarih)}</td><td>${esc(r.islem||"")}</td><td>${esc(r.karsi||"")}</td><td>${esc(r.aciklama||"")}</td><td class="n">${r.borc!=null?TL(r.borc):""}</td><td class="n">${r.alacak!=null?TL(r.alacak):""}</td><td class="n">${r.bakiye!=null?TL(r.bakiye):""}</td></tr>`).join("")||`<tr><td colspan="7" class="muted">Bu aralıkta hareket yok.</td></tr>`}</tbody></table></div></div>`; }
+  }
+  return ust+`<div class="tiles">${hs.map(h=>`<button class="tile ${h.guid===sec?"hl":""}" style="text-align:left;cursor:pointer;border:0" data-act="bhHesapSec" data-id="${esc(h.guid)}"><div class="k">${esc(h.ad)} · ${esc(h.tur||"")}</div><div class="v ${num(h.bakiye)<0?"late":""}">${TL(h.bakiye)}</div></button>`).join("")||`<div class="empty">Hesap bilgisi henüz gelmedi.</div>`}</div>
+  ${alt}<p class="muted" style="font-size:12px;margin:8px 0 0">Bakiye BizimHesap'ın hesap listesinden gelir. Çok hareketli hesaplarda BizimHesap ekranı en son ~230 hareketi gösterdiği için eski hareketler eksik olabilir; eklenti her taramada yenilerini ekler.</p>${bhNot}`;
+}
+
+function bhKalemV(){
+  const [an,{b,e}]=bhAnahtar("kar"), d=bhvDurum(an,"akcan_bh_urun_kar",{p_bas:b,p_bit:e});
+  const ust=`${bhAralikCip()}<div class="toolbar"><input id="q-bhkalem" class="search" data-q="bhkalem" placeholder="Parça ara" value="${esc(UI.q.bhkalem||"")}"><button class="btn" data-act="bhvYenile">Yenile</button></div>`;
+  if(d.bekle) return ust+bhvBekle; if(d.hata) return ust+bhvHata(d.hata);
+  const q=low(UI.q.bhkalem||"").trim(), rs=q?d.veri.filter(r=>low(r.urun).includes(q)):d.veri;
+  const ciro=rs.reduce((t,r)=>t+num(r.satis_net),0), bilinen=rs.filter(r=>r.tahmini_kar!=null), kar=bilinen.reduce((t,r)=>t+num(r.tahmini_kar),0), bCiro=bilinen.reduce((t,r)=>t+num(r.satis_net),0);
+  return ust+`<div class="tiles"><div class="tile hl"><div class="k">Satış (KDV hariç, ${rs.length} kalem türü)</div><div class="v">${TL(ciro)}</div></div>
+    <div class="tile"><div class="k">Tahmini kâr (alış fiyatı bilinenler)</div><div class="v">${TL(kar)}</div></div>
+    <div class="tile"><div class="k">Kâr oranı</div><div class="v">${bCiro?"%"+(kar/bCiro*100).toFixed(1).replace(".",","):"-"}</div></div></div>
+  <div class="card"><div class="tw"><table><thead><tr><th>Parça / hizmet</th><th class="n">Adet</th><th class="n">Satış</th><th class="n">Ort. satış</th><th class="n">Ort. alış</th><th class="n">Tahmini kâr</th></tr></thead><tbody>${rs.slice(0,400).map(r=>`<tr><td>${esc(r.urun||"")}</td><td class="n">${num(r.miktar)}</td><td class="n">${TL(r.satis_net)}</td><td class="n">${TL(r.ort_satis)}</td><td class="n">${r.ort_alis!=null?TL(r.ort_alis):`<span class="muted">alışı yok</span>`}</td><td class="n ${num(r.tahmini_kar)<0?"late":""}">${r.tahmini_kar!=null?TL(r.tahmini_kar):""}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">Bu aralıkta satış kalemi yok.</td></tr>`}</tbody></table></div></div>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">BizimHesap'ta kesilen satış faturalarının kalemleri (programdan gidenler dahil; iptaller hariç). Ortalama alış fiyatı tüm BizimHesap alış faturalarından, adet ağırlıklı hesaplanır; işçilik gibi alışı olmayan kalemlerde kâr gösterilmez.</p>${bhNot}`;
+}
+
 V.bhhareket=()=>{
+  const sek=YON()&&UI.bhSekme&&UI.bhSekme!=="hareket"?UI.bhSekme:"hareket";
+  const sekmeler=YON()?`<div class="toolbar chips">${BH_SEKME.map(([k,t])=>`<button class="chip ${sek===k?"on":""}" data-act="bhSekme" data-v="${k}">${t}</button>`).join("")}</div>`:"";
+  if(sek==="alis") return `<div class="top"><h1>BizimHesap alış faturaları</h1></div>${sekmeler}${bhAlisV()}`;
+  if(sek==="hesap") return `<div class="top"><h1>BizimHesap kasa ve banka</h1></div>${sekmeler}${bhHesapV()}`;
+  if(sek==="kalem") return `<div class="top"><h1>BizimHesap satılan parçalar</h1></div>${sekmeler}${bhKalemV()}`;
+  return bhHareketV(sekmeler);
+};
+function bhHareketV(sekmeler){
   const [b,e]=bhAralik(UI.bhAralik), q=low(UI.q.bhhareket).trim();
   let rs=bhHareketler(b,e);
   const sat=rs.filter(bhSatisMi), tah=rs.filter(bhTahsilatMi), dogrudan=sat.filter(h=>!h.programNo);
@@ -1095,8 +1187,8 @@ V.bhhareket=()=>{
   const tahYon={}; for(const h of tah){ const k=h.odeme||"Diğer"; tahYon[k]=(tahYon[k]||0)+num(h.tutar); }
   const D=AY.bhhareket||{};
   const ar=[["bugun","Bugün"],["dun","Dün"],["hafta","Bu hafta"],["ay","Bu ay"],["gecenay","Geçen ay"],["tumu","Tümü"]];
-  return `<div class="top"><h1>BizimHesap hareketleri</h1></div>
-  <p class="muted" style="margin:-6px 0 12px">BizimHesap'ta kesilen satış faturaları ve alınan tahsilatlar. Birkaç dakikada bir kendiliğinden yenilenir${D.son?` · son kontrol ${tarihSaat(D.son)}`:""}. BizimHesap ürün kalemlerini vermediği için yalnızca tutarlar görünür.</p>
+  return `<div class="top"><h1>BizimHesap hareketleri</h1></div>${sekmeler||""}
+  <p class="muted" style="margin:-6px 0 12px">BizimHesap'ta kesilen satış faturaları ve alınan tahsilatlar. Birkaç dakikada bir kendiliğinden yenilenir${D.son?` · son kontrol ${tarihSaat(D.son)}`:""}. ${YON()?`Ürün kalemleri için "Alış faturaları" ve "Satılan parçalar" sekmelerine bakın.`:"BizimHesap ürün kalemlerini vermediği için yalnızca tutarlar görünür."}</p>
   <div class="toolbar chips">${ar.map(([k,t])=>`<button class="chip ${UI.bhAralik===k?"on":""}" data-act="bhAralik" data-v="${k}">${t}</button>`).join("")}</div>
   <div class="tiles">
     <div class="tile hl"><div class="k">Satış (${sat.length} fatura)</div><div class="v">${TL(sat.reduce((t,h)=>t+num(h.tutar),0))}</div></div>
@@ -2371,6 +2463,10 @@ const ACT={
   panelTahsilat:()=>{ location.hash="#musteriler"; toast("Müşteriyi açıp “Tahsilat al” bölümünü kullanın"); },
   durumF:d=>{UI.durum=d.v;render();}, musF:d=>{UI.musF=d.v;render();}, vadeGit:()=>{UI.musF="vade"; location.hash="#musteriler"; render();},
   bhAralik:d=>{UI.bhAralik=d.v;render();},
+  bhSekme:d=>{UI.bhSekme=d.v;UI.bhAcik=null;render();},
+  bhAc:d=>{UI.bhAcik=UI.bhAcik===d.id?null:d.id;render();},
+  bhHesapSec:d=>{UI.bhHesap=d.id;render();},
+  bhvYenile:()=>{ for(const k in BHV) if(!BHV[k].yukleniyor) delete BHV[k]; render(); },
   siparisEkle:()=>{ siparisYeni(""); },
   tedSiteAc:d=>{ window.open(d.url,"_blank","noopener"); if(d.kod&&navigator.clipboard) navigator.clipboard.writeText(d.kod).then(()=>toast(`"${d.kod}" kopyalandı; sitede arama kutusuna yapıştırın`)).catch(()=>{}); },
   tklfEkle:()=>{ F.teklifler=F.teklifler||[]; const k=F.kalemler.find(x=>x.tip==="parca"&&(F._araKod?((x.stokId&&S.stok[x.stokId]&&(S.stok[x.stokId].oem||S.stok[x.stokId].kod))||x.kod||x.ad)===F._araKod:true));
@@ -3273,7 +3369,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# 026 bh görünümleri (yalnız yönetici, ayrıştırma, raporlar, geri dönüş)
+# aynı kayıt tek satır kalır, içerik aynıysa güncellenmez; geri dönüş + yeniden ileri.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+DB=akcan026_$$
+psql -v ON_ERROR_STOP=1 -d postgres -qc "drop database if exists $DB" -c "create database $DB"
+trap 'psql -d postgres -qc "drop database if exists $DB" >/dev/null 2>&1 || true' EXIT
+P() { psql -v ON_ERROR_STOP=1 -q -d "$DB" "$@"; }
+for r in anon authenticated; do psql -d postgres -qtAc "select 1 from pg_roles where rolname='$r'" | grep -q 1 || psql -d postgres -qc "create role $r nologin"; done
+psql -d postgres -qtAc "select 1 from pg_roles where rolname='service_role'" | grep -q 1 || psql -d postgres -qc "create role service_role nologin bypassrls"
+grep -v '^create role' tests/sql/role-security-fixture.sql | P >/dev/null
+P -f supabase/migrations/016_uid_role_authorization.sql >/dev/null
+P -c "do \$\$ begin if not exists (select 1 from pg_publication where pubname='supabase_realtime') then create publication supabase_realtime; end if; end \$\$;" >/dev/null
+P -f tests/sql/026-bh-gorunumler.sql

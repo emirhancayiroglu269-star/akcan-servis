@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Akcan Aktaran</title>
+<style>
+  body { font: 13px system-ui, sans-serif; width: 300px; margin: 0; padding: 12px; color: #1f2937; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  input { width: 100%; box-sizing: border-box; padding: 6px; margin: 3px 0 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  button { padding: 7px 10px; border: 0; border-radius: 6px; background: #0f766e; color: #fff; cursor: pointer; margin: 2px 4px 2px 0; }
+  button.ikincil { background: #e2e8f0; color: #1f2937; }
+  .satir { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid #f1f5f9; }
+  .hata { color: #b91c1c; margin: 6px 0; }
+  .not { color: #64748b; font-size: 12px; margin-top: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>Akcan Aktaran</h1>
+  <div id="giris" hidden>
+    <div>Akcan ERP yönetici hesabıyla giriş yapın.</div>
+    <input id="eposta" type="email" placeholder="E-posta" autocomplete="username">
+    <input id="sifre" type="password" placeholder="Şifre" autocomplete="current-password">
+    <button id="girisBtn">Giriş yap</button>
+  </div>
+  <div id="panel" hidden>
+    <div class="satir"><span>Hesap</span><b id="hesap"></b></div>
+    <div class="satir"><span>Okunan kayıt</span><b id="okunan">0</b></div>
+    <div class="satir"><span>Gönderilen</span><b id="gonderilen">0</b></div>
+    <div class="satir"><span>Bekleyen</span><b id="bekleyen">0</b></div>
+    <div class="satir"><span>Son gönderim</span><b id="son">—</b></div>
+    <div class="satir"><span>Tarama</span><b id="tarama">—</b></div>
+    <div class="hata" id="hata"></div>
+    <button id="taraBtn">Şimdi tara</button>
+    <button id="durdurBtn" class="ikincil">Duraklat</button>
+    <button id="cikisBtn" class="ikincil">Çıkış</button>
+    <div class="not">BizimHesap'ta gezdiğiniz ekranlar ve açtığınız belgeler kendiliğinden aktarılır. Mesai saatinde iki saatte bir listeler otomatik taranır. BizimHesap'a hiçbir şey yazılmaz.</div>
+  </div>
+  <script src="acilir.js"></script>
+</body>
+</html>

@@ -141,6 +141,9 @@ jobs:
       - name: 024 kişi bazlı yetki (varsayılan = 019; ek/çıkar; iptal/sil; geri + yeniden ileri)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/024-kisi-yetki.sh
+      - name: 025 bh_veri (Akcan Aktaran; yalnız yönetici; silme yok; yayına eklenmez; geri + yeniden ileri)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/025-bh-veri.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

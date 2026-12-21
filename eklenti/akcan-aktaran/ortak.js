@@ -18,6 +18,16 @@
     try { const u = new URL(url, BH_KOK); return u.origin === BH_KOK ? u.pathname : null; } catch { return null; }
   }
 
+  const KIMLIK_PARCA = /^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
+  const GUID = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /** "/api/AngularControllers/retails/getdocumentdetails/ABC..." → { kaynak: "retails/getdocumentdetails/:id", kimlikler: ["ABC..."] } */
+  function kaynakAyir(yol) {
+    const parcalar = yol.replace(/^\/api\/(AngularControllers\/)?/i, "").split("/").filter(Boolean);
+    const kimlikler = [];
+    const ad = parcalar.map((p) => { if (KIMLIK_PARCA.test(p)) { kimlikler.push(p.replace(/-/g, "").toUpperCase()); return ":id"; } return p.toLowerCase(); });
+    return { kaynak: ad.join("/"), kimlikler };
+  }
+
   /** Bu adresten gelen JSON okunabilir mi? */
   function jsonOkunur(url) {
     const yol = yolAl(url);
@@ -77,7 +87,10 @@
     if (derinlik > 4 || !v || typeof v !== "object") return en;
     if (Array.isArray(v)) {
       const nesne = v.filter((x) => x && typeof x === "object" && !Array.isArray(x)).length;
-      if (nesne && nesne >= v.length / 2 && (!en.dizi || v.length > en.dizi.length)) { en.dizi = v; en.yol = yol; }
+      const satir = v.filter((x) => Array.isArray(x) && x.length && GUID.test(String(x[0] || ""))).length;
+      if ((nesne && nesne >= v.length / 2) || (satir && satir >= v.length / 2)) {
+        if (!en.dizi || v.length > en.dizi.length) { en.dizi = v; en.yol = yol; }
+      }
       return en;
     }
     for (const [k, x] of Object.entries(v)) enBuyukDizi(x, yol.concat(k), derinlik + 1, en);
@@ -105,16 +118,22 @@
   function jsonKayitlari({ url, yontem, istek, yanit, sayfa, zaman }) {
     const yol = yolAl(url);
     if (!yol || !jsonOkunur(url)) return [];
-    const kaynak = yol.replace(/^\/api\/(AngularControllers\/)?/i, "").toLowerCase();
+    const { kaynak, kimlikler } = kaynakAyir(yol);
     const temizIstek = temizle(istekAyristir(istek));
     const temizYanit = temizle(yanit);
+    // Adreste kimlik varsa (ör. belge ayrıntısı) yanıtın tamamı o kimliğin tek kaydıdır
+    if (kimlikler.length) {
+      return [{ kaynak, id: kimlikler.join("/"), iz: iz(kanon(temizYanit)), sayfa: sayfa || null,
+        data: sinirla({ kayit: temizYanit, istek: temizIstek, url: yol, yontem: yontem || "GET", zaman }) }];
+    }
     const { dizi, yol: diziYolu } = enBuyukDizi(temizYanit);
     const satirlar = [];
     if (dizi && dizi.length) {
       dizi.forEach((kayit, sira) => {
         if (!kayit || typeof kayit !== "object") return;
         const icerik = kanon(kayit);
-        const id = kimlikBul(kayit) || ("iz:" + iz(kaynak + "|" + icerik));
+        const satirKimlik = Array.isArray(kayit) && GUID.test(String(kayit[0] || "")) ? String(kayit[0]).replace(/-/g, "").toUpperCase() : null;
+        const id = satirKimlik || kimlikBul(kayit) || ("iz:" + iz(kaynak + "|" + icerik));
         const data = sinirla({ kayit, istek: temizIstek, url: yol, yontem: yontem || "GET", alan: diziYolu.join("."), sira, zaman });
         satirlar.push({ kaynak, id, iz: iz(icerik), sayfa: sayfa || null, data });
       });
@@ -145,9 +164,16 @@
     (tablolar || []).forEach((t, ti) => {
       const kaynak = ("sayfa" + yol + (ti ? "#t" + ti : "")).toLowerCase();
       const baslik = (t.baslik || []).map((x) => String(x || "").trim());
+      const baslikMetin = baslik.join("|");
+      let ust = null;
       (t.satirlar || []).forEach((s, sira) => {
         const kayit = {};
-        (s.hucreler || []).forEach((h, i) => { kayit[baslik[i] || "s" + i] = String(h ?? "").replace(/\s+/g, " ").trim(); });
+        const hucreler = (s.hucreler || []).map((h) => String(h ?? "").replace(/\s+/g, " ").trim());
+        if (baslik.length && hucreler.slice(0, baslik.length).join("|") === baslikMetin) return; // tablo içinde tekrar eden başlık
+        if (!hucreler.some((h) => h)) return; // boş satır
+        hucreler.forEach((h, i) => { kayit[baslik[i] || "s" + i] = h; });
+        // Ekstredeki kalem satırları gibi ilk hücresi boş alt satırlar, üstteki satırla ilişkilendirilir
+        if (hucreler[0]) ust = kayit; else if (ust) kayit._ust = ust;
         const temiz = temizle(kayit);
         const baglantilar = (s.baglantilar || []).filter((b) => yolAl(b) && !ENGEL.test(yolAl(b) || ""));
         let id = null;
@@ -168,6 +194,30 @@
     return [...m.values()];
   }
 
+  /**
+   * Tarama adımları. eylem:
+   *  belgeler  — ekranın kendi belge listesi isteğini sayfa sayfa tekrarlar, değişen belgelerin ayrıntısını (kalemler) okur
+   *  hesaplar  — Hesaplarım'daki kasa/banka/POS hesaplarının hareket ekranlarını sıraya ekler
+   * Tüm geçmiş taramasında ayrıca her tedarikçinin ayrıntılı ekstresi (kalemleriyle) okunur;
+   * tedarikçi listesi Akcan veritabanından alınır (kimlikler BizimHesap kimlikleriyle aynı).
+   */
+  const ADIMLAR = [
+    { yol: "/web/ngn/doc/ngnretailsales", eylem: "belgeler" },
+    { yol: "/web/ngn/doc/ngnretailpurchases", eylem: "belgeler" },
+    { yol: "/web/ngn/doc/ngnretailproposals", eylem: "belgeler" },
+    { yol: "/web/ngn/acc/ngnaccounts", eylem: "hesaplar" },
+    { yol: "/web/ngn/acc/ngncostss" },
+    { yol: "/web/ngn/acc/ngncredits" },
+    { yol: "/web/ngn/acc/ngnchequeportfolio" },
+    { yol: "/web/ngn/acc/ngnbondportfolio" },
+    { yol: "/web/ngn/acc/ngnprojects" },
+    { yol: "/web/ngn/app/ngneinvoices" },
+    { yol: "/web/ngn/org/ngnassets" },
+    { yol: "/web/ngn/pos/ngncustomers" },
+    { yol: "/web/ngn/org/ngnsuppliers" },
+    { yol: "/web/ngn/org/ngnemployees" },
+    { yol: "/web/ngn/sto/ngnwarehouses" },
+  ];
   /** Taranacak BizimHesap ekranları (yalnız liste/okuma ekranları) */
   const TUR = [
     "/web/ngn/doc/ngnretailsales",
@@ -183,9 +233,11 @@
     "/web/ngn/org/ngnsuppliers",
     "/web/ngn/org/ngnemployees",
     "/web/ngn/sto/ngnwarehouses",
+    "/web/ngn/app/ngneinvoices",
+    "/web/ngn/org/ngnassets",
   ];
 
-  const api = { ENGEL, GIZLI_ALAN, BH_KOK, TUR, yolAl, jsonOkunur, sayfaOkunur, temizle, kanon, iz, kimlikBul, enBuyukDizi, jsonKayitlari, tabloKayitlari, tekille, KAYIT_SINIRI };
+  const api = { ENGEL, GIZLI_ALAN, BH_KOK, TUR, ADIMLAR, GUID, kaynakAyir, yolAl, jsonOkunur, sayfaOkunur, temizle, kanon, iz, kimlikBul, enBuyukDizi, jsonKayitlari, tabloKayitlari, tekille, KAYIT_SINIRI };
   kok.AKTARAN = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

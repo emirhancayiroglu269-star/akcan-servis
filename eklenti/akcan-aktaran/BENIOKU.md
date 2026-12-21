@@ -4,11 +4,13 @@ BizimHesap'ta elle girilen ve API ile alınamayan verileri Akcan ERP veritabanı
 satış / alış / teklif belgeleri, kasa-banka hesapları, masraflar, krediler, çek ve senet portföyü, projeler,
 cari listeleri ve açılan belge ayrıntıları (kalemler).
 
-## Nasıl çalışır
-- BizimHesap sekmesinde, sayfanın **kendi** yüklediği verileri okur. BizimHesap'a hiçbir istek göndermez, hiçbir şey yazmaz.
-- Sunucuda oluşturulan ekranlarda (ör. Hesaplarım) görünen tabloları okur.
-- Mesai saatinde (08:00–21:00) iki saatte bir, arka planda bir sekmede liste ekranlarını sırayla açar ("tarama").
-  "Şimdi tara" düğmesi aynı işi hemen yapar.
+## Nasıl çalışır (2.0)
+- BizimHesap sekmesinde, sayfanın **kendi** yüklediği verileri ve ekran tablolarını okur. BizimHesap'a hiçbir şey yazmaz.
+- Okuma için yalnız iki BizimHesap adresini kendisi çağırır: belge listesi (sayfa sayfa) ve belge ayrıntısı (kalemler).
+- Kasa/banka/POS hesaplarının hareket ekranlarını ve (tüm geçmiş taramasında) her tedarikçinin ayrıntılı ekstresini açar.
+- Mesai saatinde (08:00–21:00) iki saatte bir arka planda bir sekmede tarar: listeler, son 300 belge ve değişen
+  belgelerin kalemleri. Günün ilk taraması "tüm geçmiş"tir. "Şimdi tara" ve "Tüm geçmişi çek" düğmeleri hemen başlatır.
+- Belge kalemleri yalnız belge değiştiyse yeniden okunur.
 - Aynı kayıt ikinci kez gelirse yeni satır açılmaz; içerik değişmediyse veritabanına hiç yazılmaz.
 
 ## Güvenlik
@@ -17,7 +19,10 @@ cari listeleri ve açılan belge ayrıntıları (kalemler).
 - Eklenti yalnız Akcan ERP **yönetici** hesabıyla çalışır. Şifre saklanmaz; yalnız oturum belirteci tutulur.
 - Eklentide gizli anahtar yoktur (yalnız sitedeki herkese açık anahtar).
 
-## Kurulum (dükkândaki bilgisayar, Chrome)
+## Güncelleme (1.0 kuruluysa)
+Eski klasörün içeriğini yeni dosyalarla değiştirin, `chrome://extensions` sayfasında Akcan Aktaran'ın **yenile** (↻) düğmesine basın. Giriş bilgisi korunur.
+
+## Kurulum (dükkândaki bilgisayar, Chrome 111 veya üstü)
 1. `akcan-aktaran` klasörünü bilgisayara çıkarın (silinmeyecek bir yere, ör. `Belgeler\Akcan Aktaran`).
 2. Chrome'da `chrome://extensions` adresini açın, sağ üstten **Geliştirici modu**nu açın.
 3. **Paketlenmemiş öğe yükle** → `akcan-aktaran` klasörünü seçin.

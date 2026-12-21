@@ -60,16 +60,39 @@ ok("engelli ekranın tablosu okunmaz", A.tabloKayitlari({ url: BH + "/web/ngn/se
 const tk = A.tekille([{ kaynak: "a", id: "1", iz: "x" }, { kaynak: "a", id: "1", iz: "y" }, { kaynak: "b", id: "1", iz: "z" }]);
 ok("aynı anahtar partide bir kez (sonuncusu)", tk.length === 2 && tk.find((x) => x.kaynak === "a").iz === "y");
 
-// 6) Manifest: yalnız gereken izinler; eklenti dosyaları var
+// 6) v2: belge listesi satır dizileri, adresteki kimlik, ekstre alt satırları
+const liste = { draw: 0, recordsTotal: 1000, recordsFiltered: 0, data: [
+  ["6505F6BA8D7A4D17A8C95355775DFA73", "19.12.2026 16:44", "PERAKENDE CARİ", "48A7630F2E474FA4AB78755C806C5704", "", "250,00 TL", "Faturalaşmış"],
+  ["2BC4DFF00B764427A4C739AE16496448", "19.12.2026 16:40", "PERAKENDE CARİ", "48A7630F2E474FA4AB78755C806C5704", "", "600,00 TL", "Faturalaşmış"],
+] };
+const ls = A.jsonKayitlari({ url: BH + "/api/AngularControllers/retails/GetAllDocuments", yontem: "POST", istek: '{"salesPurchase":"1","start":0}', yanit: liste });
+const lsB = ls.filter((x) => x.kaynak === "retails/getalldocuments");
+ok("belge listesinde her satır belge kimliğiyle ayrı kayıt", lsB.length === 2 && lsB[0].id === "6505F6BA8D7A4D17A8C95355775DFA73" && lsB[0].data.kayit[5] === "250,00 TL" && lsB[0].data.istek.salesPurchase === "1", JSON.stringify(lsB.map((x) => x.id)));
+const dt = A.jsonKayitlari({ url: BH + "/api/AngularControllers/retails/getdocumentdetails/6505f6ba8d7a4d17a8c95355775dfa73", yanit: { desc: "Kullanıcı : X", items: [{ dsProduct: "FREN YAĞI", mtQuantity: 1, mtTotal: 250 }] } });
+ok("belge ayrıntısı tek kayıt: kaynak normal, kimlik belge", dt.length === 1 && dt[0].kaynak === "retails/getdocumentdetails/:id" && dt[0].id === "6505F6BA8D7A4D17A8C95355775DFA73" && dt[0].data.kayit.items[0].dsProduct === "FREN YAĞI", JSON.stringify(dt.map((x) => [x.kaynak, x.id])));
+const eks = A.tabloKayitlari({ url: BH + "/web/ngn/rep/ngnaccountabstractdetails?rc=1&identity=8A85AD46A53A45B5BB43B5EF9ECC774C", tablolar: [{ baslik: ["Tarih", "Hareket", "Belge No", "Açıklama", "Borç"], satirlar: [
+  { hucreler: ["Tarih", "Hareket", "Belge No", "Açıklama", "Borç"] },
+  { hucreler: ["21.11.2026", "Alış", "MSI1", "", ""] },
+  { hucreler: ["", "", "", "TERMOSTAT", "636,42"] },
+] }] });
+ok("tekrar eden başlık satırı atlanır", eks.length === 2, eks.length);
+ok("kalem satırı üst belgeye bağlanır", eks[1].data.kayit._ust && eks[1].data.kayit._ust["Belge No"] === "MSI1" && eks[1].data.kayit["Açıklama"] === "TERMOSTAT");
+ok("ekstre ekranı okunur, adımlarda kasa/banka ve belge ekranları var", A.sayfaOkunur(BH + "/web/ngn/rep/ngnaccountabstractdetails?rc=1&identity=X") && A.ADIMLAR.filter((a) => a.eylem === "belgeler").length === 3 && A.ADIMLAR.some((a) => a.eylem === "hesaplar"));
+
+// 7) Manifest: yalnız gereken izinler; eklenti dosyaları var
 const kok = path.join(__dirname, "..", "eklenti", "akcan-aktaran");
 const m = JSON.parse(fs.readFileSync(path.join(kok, "manifest.json"), "utf8"));
 ok("manifest v3", m.manifest_version === 3);
-ok("izinler dar", JSON.stringify(m.permissions.sort()) === JSON.stringify(["alarms", "storage"]) && m.host_permissions.length === 2, JSON.stringify(m.permissions));
-const dosyalar = [m.background.service_worker, m.action.default_popup, ...m.content_scripts[0].js, ...m.web_accessible_resources[0].resources, "acilir.js", "simge.png"];
+ok("izinler dar", JSON.stringify(m.permissions.sort()) === JSON.stringify(["alarms", "storage", "unlimitedStorage"]) && m.host_permissions.length === 2, JSON.stringify(m.permissions));
+ok("sayfa.js sayfa dünyasında, en başta çalışır", m.content_scripts[0].world === "MAIN" && m.content_scripts[0].js[0] === "sayfa.js" && m.content_scripts[0].run_at === "document_start");
+const dosyalar = [m.background.service_worker, m.action.default_popup, ...m.content_scripts.flatMap((c) => c.js), "acilir.js", "simge.png"];
 ok("bütün eklenti dosyaları mevcut", dosyalar.every((f) => fs.existsSync(path.join(kok, f))), dosyalar.filter((f) => !fs.existsSync(path.join(kok, f))).join(","));
 const kod = ["arka.js", "icerik.js", "sayfa.js", "acilir.js", "ortak.js"].map((f) => fs.readFileSync(path.join(kok, f), "utf8")).join("\n");
 ok("eklentide gizli anahtar yok", !/service_role|eyJhbGciOi|sb_secret_/.test(kod));
-ok("BizimHesap'a yazan çağrı yok (sayfa.js yeni istek atmaz)", !/fetch\(\s*["'`]https:\/\/uygulama/.test(kod));
+const sayfaKod = fs.readFileSync(path.join(kok, "sayfa.js"), "utf8");
+const okunanAdresler = [...sayfaKod.matchAll(/oku\(\s*"(GET|POST)",\s*"([^"]+)"/g)].map((x) => x[1] + " " + x[2]);
+ok("sayfa.js yalnız iki okuma adresine istek atar", JSON.stringify(okunanAdresler) === JSON.stringify(["POST /api/AngularControllers/retails/GetAllDocuments", "GET /api/AngularControllers/retails/getdocumentdetails/"]), JSON.stringify(okunanAdresler));
+ok("başka BizimHesap adresine istek yok", !/fetch\(\s*["'`]https:\/\/uygulama/.test(kod));
 ok("parola depoya yazılmaz", !/koy\(\{[^}]*sifre/.test(kod));
 
 for (const s of sonuc) console.log(s);

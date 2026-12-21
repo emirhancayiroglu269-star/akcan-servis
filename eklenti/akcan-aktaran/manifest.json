@@ -1,25 +1,57 @@
 {
   "manifest_version": 3,
   "name": "Akcan Aktaran",
-  "version": "1.0.0",
-  "description": "BizimHesap ekranlarında görünen verileri (satış, alış, teklif, kasa/banka, masraf, çek/senet, cariler) Akcan ERP'ye aktarır. BizimHesap'a hiçbir şey yazmaz.",
-  "icons": { "128": "simge.png" },
-  "action": { "default_title": "Akcan Aktaran", "default_popup": "acilir.html", "default_icon": { "128": "simge.png" } },
-  "background": { "service_worker": "arka.js" },
-  "permissions": ["storage", "alarms"],
+  "version": "2.0.0",
+  "description": "BizimHesap verilerini (satış, alış, teklif belgeleri ve kalemleri, kasa/banka hareketleri, masraf, çek/senet, ekstreler) Akcan ERP'ye aktarır. BizimHesap'a hiçbir şey yazmaz.",
+  "icons": {
+    "128": "simge.png"
+  },
+  "action": {
+    "default_title": "Akcan Aktaran",
+    "default_popup": "acilir.html",
+    "default_icon": {
+      "128": "simge.png"
+    }
+  },
+  "background": {
+    "service_worker": "arka.js"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms"
+  ],
   "host_permissions": [
     "https://uygulama.bizimhesap.com/*",
     "https://amtgrdyongsmkrfdmhgq.supabase.co/*"
   ],
   "content_scripts": [
     {
-      "matches": ["https://uygulama.bizimhesap.com/*"],
-      "exclude_matches": ["https://uygulama.bizimhesap.com/web/ngn/sec/*"],
-      "js": ["ortak.js", "icerik.js"],
+      "matches": [
+        "https://uygulama.bizimhesap.com/*"
+      ],
+      "exclude_matches": [
+        "https://uygulama.bizimhesap.com/web/ngn/sec/*"
+      ],
+      "js": [
+        "sayfa.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://uygulama.bizimhesap.com/*"
+      ],
+      "exclude_matches": [
+        "https://uygulama.bizimhesap.com/web/ngn/sec/*"
+      ],
+      "js": [
+        "ortak.js",
+        "icerik.js"
+      ],
       "run_at": "document_start"
     }
   ],
-  "web_accessible_resources": [
-    { "resources": ["sayfa.js"], "matches": ["https://uygulama.bizimhesap.com/*"] }
-  ]
+  "minimum_chrome_version": "111"
 }

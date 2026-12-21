@@ -96,30 +96,57 @@ async function gonder() {
   } finally { yaziyor = false; }
 }
 
+// ---------- Belge ayrıntıları: hangi belgenin kalemleri yeniden okunmalı ----------
+async function belgeListesi(liste, sinir) {
+  const { detayIz = {} } = await depo.al("detayIz");
+  const { bekleyenDetay = {} } = await depo.al("bekleyenDetay");
+  const guidler = [];
+  for (const { guid, iz } of liste) {
+    if (guidler.length >= (sinir || 150)) break;
+    if (detayIz[guid] !== iz) { guidler.push(guid); bekleyenDetay[guid] = iz; }
+  }
+  await depo.koy({ bekleyenDetay });
+  return { guidler };
+}
+async function detayGeldi(guid) {
+  const { detayIz = {}, bekleyenDetay = {} } = await depo.al(["detayIz", "bekleyenDetay"]);
+  detayIz[guid] = bekleyenDetay[guid] || detayIz[guid] || "elle";
+  delete bekleyenDetay[guid];
+  await depo.koy({ detayIz, bekleyenDetay });
+}
+
 // ---------- Mesajlar ----------
 chrome.runtime.onMessage.addListener((m, gonderen, yanitla) => {
   (async () => {
     if (m.tip === "json") {
       const satirlar = A.jsonKayitlari({ url: m.url, yontem: m.yontem, istek: m.istek, yanit: m.yanit, sayfa: m.sayfa, zaman: Date.now() });
+      for (const r of satirlar) if (r.kaynak === "retails/getdocumentdetails/:id") await detayGeldi(r.id);
       await kuyrugaEkle(satirlar);
       yanitla({ ok: true, n: satirlar.length });
     } else if (m.tip === "tablo") {
       const satirlar = A.tabloKayitlari({ url: m.url, tablolar: m.tablolar, sayfa: m.sayfa, zaman: Date.now() });
       await kuyrugaEkle(satirlar);
       yanitla({ ok: true, n: satirlar.length });
-    } else if (m.tip === "oturumKapali") {
-      await durumYaz({ bhOturum: "kapalı", bhOturumZaman: Date.now() });
-      if (tarama.sekme && gonderen.tab && gonderen.tab.id === tarama.sekme) taramaBitir("BizimHesap oturumu kapalı: BizimHesap'a giriş yapıp yeniden deneyin.");
+    } else if (m.tip === "belgeListesi") {
+      yanitla(await belgeListesi(m.liste || [], m.sinir));
+    } else if (m.tip === "adimBitti") {
       yanitla({ ok: true });
+      await adimBitti(gonderen.tab && gonderen.tab.id, m.sonuc || {});
+    } else if (m.tip === "oturumKapali") {
+      yanitla({ ok: true });
+      await durumYaz({ bhOturum: "kapalı", bhOturumZaman: Date.now() });
+      const { tarama } = await depo.al("tarama");
+      if (tarama && gonderen.tab && gonderen.tab.id === tarama.sekme) await taramaBitir("BizimHesap oturumu kapalı: BizimHesap'a giriş yapıp yeniden deneyin.");
     } else if (m.tip === "giris") {
       yanitla(await girisYap(String(m.eposta || "").trim(), String(m.sifre || "")));
     } else if (m.tip === "cikis") {
       await depo.koy({ oturum: null }); yanitla({ ok: true });
     } else if (m.tip === "durum") {
-      const { durum = {}, kuyruk = [], oturum: o, ayar = {}, tara = {} } = await depo.al(["durum", "kuyruk", "oturum", "ayar", "tara"]);
-      yanitla({ durum, bekleyen: kuyruk.length, eposta: o && o.eposta, ayar, tarama: { calisiyor: !!tarama.sekme, sira: tarama.sira, toplam: A.TUR.length, son: tara.son } });
+      const { durum = {}, kuyruk = [], oturum: o, ayar = {}, tara = {}, tarama } = await depo.al(["durum", "kuyruk", "oturum", "ayar", "tara", "tarama"]);
+      yanitla({ durum, bekleyen: kuyruk.length, eposta: o && o.eposta, ayar,
+        tarama: { calisiyor: !!tarama, kip: tarama && tarama.kip, sira: tarama ? tarama.sira : 0, toplam: tarama ? tarama.adimlar.length : 0, son: tara.son, sonDerin: tara.sonDerin } });
     } else if (m.tip === "tara") {
-      yanitla(await taramaBaslat());
+      yanitla(await taramaBaslat(m.kip === "derin" ? "derin" : "kisa"));
     } else if (m.tip === "durdur") {
       const { ayar = {} } = await depo.al("ayar");
       await depo.koy({ ayar: Object.assign(ayar, { durdur: !!m.deger }) });
@@ -131,47 +158,102 @@ chrome.runtime.onMessage.addListener((m, gonderen, yanitla) => {
   return true;
 });
 
-// ---------- Otomatik tarama: BizimHesap listelerini arka planda bir sekmede sırayla açar ----------
-const tarama = { sekme: null, sira: 0, zaman: null };
-async function taramaBaslat() {
-  if (tarama.sekme) return { hata: "Tarama zaten sürüyor." };
+// ---------- Tarama: BizimHesap ekranlarını arka planda bir sekmede sırayla açar ----------
+// kisa: listeler + son 3 sayfa belge + değişen belgelerin kalemleri (mesai içinde iki saatte bir)
+// derin: tüm belge geçmişi + kalemler + her tedarikçinin ayrıntılı ekstresi (günde bir, ya da "Tüm geçmişi çek")
+// Durum depoda tutulur: arka plan uyutulsa da kaldığı yerden devam eder.
+async function tedarikciEkstreleri() {
+  const o = await oturum();
+  if (!o) return [];
+  const r = await fetch(`${SUPABASE}/rest/v1/docs?col=eq.tedarikciler&select=id`, { headers: { apikey: ANAHTAR, Authorization: "Bearer " + o.erisim } });
+  if (!r.ok) return [];
+  const j = await r.json();
+  return j.map((x) => String(x.id || "")).filter((g) => /^[0-9A-F]{32}$/i.test(g))
+    .map((g) => ({ yol: "/web/ngn/rep/ngnaccountabstractdetails?rc=1&identity=" + g.toUpperCase() }));
+}
+
+async function taramaBaslat(kip) {
+  const { tarama: eski } = await depo.al("tarama");
+  if (eski && Date.now() - (eski.son || 0) < 45 * 60_000) return { hata: "Tarama zaten sürüyor." };
+  if (eski) await taramaBitir("yarıda kaldı");
   const o = await oturum();
   if (!o) return { hata: "Önce Akcan hesabıyla giriş yapın." };
-  tarama.sira = 0;
-  const sekme = await chrome.tabs.create({ url: A.BH_KOK + A.TUR[0], active: false });
-  tarama.sekme = sekme.id;
-  await durumYaz({ tarama: "başladı" });
+  const adimlar = A.ADIMLAR.map((a) => Object.assign({}, a));
+  if (kip === "derin") adimlar.push(...(await tedarikciEkstreleri()));
+  const sekme = await chrome.tabs.create({ url: A.BH_KOK + adimlar[0].yol, active: false });
+  await depo.koy({ tarama: { kip, adimlar, sira: 0, sekme: sekme.id, basla: Date.now(), son: Date.now(), gonderildi: false, ozet: {} } });
+  await durumYaz({ tarama: (kip === "derin" ? "tüm geçmiş " : "") + "başladı" });
   return { ok: true };
 }
+
 async function taramaBitir(not) {
-  const id = tarama.sekme; tarama.sekme = null; clearTimeout(tarama.zaman);
-  if (id) chrome.tabs.remove(id).catch(() => {});
-  await depo.koy({ tara: { son: Date.now(), not: not || "tamamlandı" } });
-  await durumYaz({ tarama: not || "tamamlandı" });
+  const { tarama } = await depo.al("tarama");
+  await depo.koy({ tarama: null });
+  if (tarama && tarama.sekme) chrome.tabs.remove(tarama.sekme).catch(() => {});
+  const { tara = {} } = await depo.al("tara");
+  tara.son = Date.now(); tara.not = not || "tamamlandı";
+  if (tarama && tarama.kip === "derin" && !not) tara.sonDerin = Date.now();
+  if (tarama) tara.ozet = tarama.ozet;
+  await depo.koy({ tara });
+  await durumYaz({ tarama: (tarama && tarama.kip === "derin" ? "tüm geçmiş " : "") + (not || "tamamlandı") });
   gonderPlanla(2000);
 }
-chrome.tabs.onUpdated.addListener((id, bilgi) => {
-  if (id !== tarama.sekme || bilgi.status !== "complete") return;
-  clearTimeout(tarama.zaman);
-  // sayfanın listeleri yüklemesi için bekle, sonra sıradakine geç
-  tarama.zaman = setTimeout(async () => {
-    tarama.sira++;
-    if (tarama.sira >= A.TUR.length) return taramaBitir();
-    await durumYaz({ tarama: `${tarama.sira + 1}/${A.TUR.length}` });
-    chrome.tabs.update(id, { url: A.BH_KOK + A.TUR[tarama.sira] }).catch(() => taramaBitir("sekme kapandı"));
-  }, 15_000);
-});
-chrome.tabs.onRemoved.addListener((id) => { if (id === tarama.sekme) { tarama.sekme = null; durumYaz({ tarama: "sekme kapatıldı" }); } });
 
-// Mesai içinde (08:00–21:00) iki saatte bir otomatik tarama; kuyrukta kalan veri dakikada bir denenir
+async function adimGonder(tarama) {
+  const a = tarama.adimlar[tarama.sira];
+  const derin = tarama.kip === "derin";
+  tarama.gonderildi = true; tarama.son = Date.now();
+  await depo.koy({ tarama });
+  await durumYaz({ tarama: `${derin ? "tüm geçmiş " : ""}${tarama.sira + 1}/${tarama.adimlar.length}` });
+  chrome.tabs.sendMessage(tarama.sekme, { tip: "adim", eylem: a.eylem || null, maxSayfa: derin ? 200 : 3, detaySiniri: derin ? 600 : 150 }).catch(() => {});
+}
+
+async function adimBitti(sekmeId, sonuc) {
+  const { tarama } = await depo.al("tarama");
+  if (!tarama || sekmeId !== tarama.sekme) return;
+  const a = tarama.adimlar[tarama.sira];
+  if (sonuc.belge) tarama.ozet.belge = (tarama.ozet.belge || 0) + sonuc.belge;
+  if (sonuc.detay) tarama.ozet.detay = (tarama.ozet.detay || 0) + sonuc.detay;
+  if (sonuc.hata) tarama.ozet.hatalar = (tarama.ozet.hatalar || []).concat(a.yol + ": " + sonuc.hata).slice(-10);
+  const var_ = new Set(tarama.adimlar.map((x) => x.yol));
+  for (const b of sonuc.baglantilar || []) {
+    const yol = A.yolAl(b) && (new URL(b)).pathname + (new URL(b)).search;
+    if (yol && A.sayfaOkunur(b) && !var_.has(yol)) { tarama.adimlar.splice(tarama.sira + 1, 0, { yol }); var_.add(yol); }
+  }
+  tarama.sira++;
+  tarama.gonderildi = false; tarama.son = Date.now();
+  if (tarama.sira >= tarama.adimlar.length) { await depo.koy({ tarama }); return taramaBitir(); }
+  await depo.koy({ tarama });
+  chrome.tabs.update(tarama.sekme, { url: A.BH_KOK + tarama.adimlar[tarama.sira].yol }).catch(() => taramaBitir("sekme kapandı"));
+}
+
+chrome.tabs.onUpdated.addListener(async (id, bilgi) => {
+  if (bilgi.status !== "complete") return;
+  const { tarama } = await depo.al("tarama");
+  if (!tarama || id !== tarama.sekme || tarama.gonderildi) return;
+  adimGonder(tarama);
+});
+chrome.tabs.onRemoved.addListener(async (id) => {
+  const { tarama } = await depo.al("tarama");
+  if (tarama && id === tarama.sekme) { tarama.sekme = null; await depo.koy({ tarama }); await taramaBitir("sekme kapatıldı"); }
+});
+
+// Mesai içinde (08:00–21:00) iki saatte bir kısa tarama, günün ilk taramasında tüm geçmiş;
+// kuyrukta kalan veri dakikada bir denenir; takılan tarama 45 dakikada kapatılır.
 chrome.alarms.create("gonder", { periodInMinutes: 1 });
 chrome.alarms.create("tara", { periodInMinutes: 120 });
 chrome.alarms.onAlarm.addListener(async (a) => {
-  if (a.name === "gonder") return gonder();
+  if (a.name === "gonder") {
+    const { tarama } = await depo.al("tarama");
+    if (tarama && Date.now() - (tarama.son || 0) > 45 * 60_000) await taramaBitir("yanıt alınamadı (45 dk)");
+    return gonder();
+  }
   if (a.name === "tara") {
-    const { ayar = {} } = await depo.al("ayar");
+    const { ayar = {}, tara = {} } = await depo.al(["ayar", "tara"]);
     const saat = new Date().getHours();
     if (ayar.durdur || ayar.otomatikKapali || saat < 8 || saat >= 21) return;
-    taramaBaslat();
+    const bugun = new Date().toDateString();
+    const derin = !tara.sonDerin || new Date(tara.sonDerin).toDateString() !== bugun;
+    taramaBaslat(derin ? "derin" : "kisa");
   }
 });

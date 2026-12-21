@@ -19,6 +19,7 @@ create table if not exists public.bh_veri (
   updated_at timestamptz not null default now(),
   primary key (kaynak, id)
 );
+comment on table public.bh_veri is 'Akcan Aktaran eklentisinin BizimHesap ekranlarından okuduğu ham veri (025). Yalnız yönetici; silme yok; canlı yayına eklenmez.';
 create index if not exists bh_veri_updated_at on public.bh_veri (updated_at);
 
 alter table public.bh_veri enable row level security;

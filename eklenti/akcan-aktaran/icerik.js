@@ -59,8 +59,18 @@
     });
     return tablolar;
   }
+  // Hesap hareket ekranında başlıktaki hesap adı ve "Bakiye : 1.234,56" satırı
+  function hesapBasligi() {
+    if (!/\/web\/ngn\/acc\/ngnaccount$/i.test(location.pathname)) return null;
+    const satirlar = (document.body.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean);
+    const i = satirlar.findIndex((x) => /^Bakiye\s*:\s*-?[\d.]+(,\d+)?$/i.test(x));
+    if (i < 1) return null;
+    return { ad: satirlar[i - 1], bakiye: satirlar[i].replace(/^Bakiye\s*:\s*/i, "") };
+  }
   function tablolariOku() {
     if (!A.sayfaOkunur(location.href)) return Promise.resolve();
+    const hb = hesapBasligi();
+    if (hb) arkaya({ tip: "hesapBaslik", url: location.href, ad: hb.ad, bakiye: hb.bakiye });
     const tablolar = tablolariTopla();
     return tablolar.length ? arkaya({ tip: "tablo", url: location.href, tablolar, sayfa: location.pathname }) : Promise.resolve();
   }

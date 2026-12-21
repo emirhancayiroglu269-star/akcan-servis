@@ -144,6 +144,9 @@ jobs:
       - name: 025 bh_veri (Akcan Aktaran; yalnız yönetici; silme yok; yayına eklenmez; geri + yeniden ileri)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/025-bh-veri.sh
+      - name: 026 bh görünümleri (ayrıştırma, raporlar, yalnız yönetici, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/026-bh-gorunumler.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

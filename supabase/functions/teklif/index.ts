@@ -46,16 +46,24 @@ Deno.serve(async (req) => {
 
     if (req.method === "POST") {
       const karar = govde.karar === "red" ? "red" : "onay";
-      const onay = { durum: karar, zaman: Date.now(), ad: String(govde.ad || "").slice(0, 80), not: String(govde.not || "").slice(0, 500), ozet: ozet(r), tutar: hesap(r.kalemler, r.indirim).genel };
-      const yeni = { ...r, onay, onayGecmis: [...(r.onayGecmis || []), onay].slice(-10) };
-      // Müşteri onaylayınca "Onay Bekliyor" durumundaki iş emri kendiliğinden "İşlemde" olur
-      if (karar === "onay" && r.durum === "Onay Bekliyor") {
-        yeni.durum = "İşlemde";
-        yeni.durumGecmis = [...(r.durumGecmis || []), { d: "İşlemde", t: onay.zaman, kim: "Müşteri onayı" }].slice(-20);
+      // 028: kayıt okunduktan sonra programda değiştiyse (AKCAN_CAKISMA) güncel hâli okunup onay yeniden eklenir
+      for (let deneme = 0; ; deneme++) {
+        const g = deneme === 0 ? kayit : await bul(t);
+        if (!g) return yanit({ hata: "Teklif bulunamadı ya da link geçersiz." }, 404);
+        const r = g.data;
+        if (r.durum === "İptal") return yanit({ hata: "Bu iş emri iptal edilmiş." }, 410);
+        const onay = { durum: karar, zaman: Date.now(), ad: String(govde.ad || "").slice(0, 80), not: String(govde.not || "").slice(0, 500), ozet: ozet(r), tutar: hesap(r.kalemler, r.indirim).genel };
+        const yeni = { ...r, onay, onayGecmis: [...(r.onayGecmis || []), onay].slice(-10) };
+        // Müşteri onaylayınca "Onay Bekliyor" durumundaki iş emri kendiliğinden "İşlemde" olur
+        if (karar === "onay" && r.durum === "Onay Bekliyor") {
+          yeni.durum = "İşlemde";
+          yeni.durumGecmis = [...(r.durumGecmis || []), { d: "İşlemde", t: onay.zaman, kim: "Müşteri onayı" }].slice(-20);
+        }
+        const { error } = await sb.from("docs").update({ data: yeni }).eq("col", "isemirleri").eq("id", g.id);
+        if (!error) return yanit({ ok: true, onay });
+        if (/AKCAN_CAKISMA/.test(error.message || "") && deneme < 3) continue;
+        throw error;
       }
-      const { error } = await sb.from("docs").update({ data: yeni }).eq("col", "isemirleri").eq("id", kayit.id);
-      if (error) throw error;
-      return yanit({ ok: true, onay });
     }
 
     const { data: g } = await sb.from("docs").select("data").eq("col", "ayarlar").eq("id", "genel").maybeSingle();

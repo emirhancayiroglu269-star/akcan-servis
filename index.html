@@ -326,18 +326,36 @@ function istenenEtki(r,tip){
     const key=k.stokId+"|"+(r.depo||depolar()[0]||"Depo"); m[key]=r2((m[key]||0)+num(k.adet)); }
   return m;
 }
-async function stokEtkisiUygula(r,tip,zorlaSifir){
+// Belgenin stok etkisi (stokEtkisi) belgenin kendisinde tutulur ve belgeyle tek yazımda kaydedilir: asıl kayıt odur.
+// Stok kartları buna göre ayrıca güncellenir (anında görünsün diye); bu yazım başarısız olursa BizimHesap senkronu
+// stok miktarını en geç 5 dakikada belgelerden yeniden hesaplar. Bu yüzden önce belge, sonra stok kartı yazılır.
+function stokEtkisiHazirla(r,tip,zorlaSifir){
   const yeni=zorlaSifir?{}:istenenEtki(r,tip), eski=r.stokEtkisi||{};
-  const keys=new Set([...Object.keys(yeni),...Object.keys(eski)]);
-  for(const key of keys){
-    const d=r2((yeni[key]||0)-(eski[key]||0)); if(!d) continue;
-    const i=key.lastIndexOf("|"), sid=key.slice(0,i), depo=key.slice(i+1), st=S.stok[sid]; if(!st) continue;
-    const miktar=Object.assign({},st.miktar||{}); miktar[depo]=r2(num(miktar[depo])-d);
-    const har=[{t:Date.now(),depo,degisim:-d,aciklama:(tip==="satis"?"Satış ":tip==="alis"?"Alış ":"İş emri ")+(r.no||"")}].concat(st.hareketler||[]).slice(0,80);
-    await put("stok",sid,Object.assign({},st,{miktar,hareketler:har}));
-  }
+  const keys=new Set([...Object.keys(yeni),...Object.keys(eski)]), farklar=[];
+  for(const key of keys){ const d=r2((yeni[key]||0)-(eski[key]||0)); if(d) farklar.push([key,d]); }
   r.stokEtkisi=yeni;
+  const aciklama=(tip==="satis"?"Satış ":tip==="alis"?"Alış ":"İş emri ")+(r.no||"");
+  const uygula=async()=>{
+    for(const [key,d] of farklar){
+      const i=key.lastIndexOf("|"), sid=key.slice(0,i), depo=key.slice(i+1);
+      try{ await stokKartaYaz(sid,st=>{ const miktar=Object.assign({},st.miktar||{}); miktar[depo]=r2(num(miktar[depo])-d);
+        const har=[{t:Date.now(),depo,degisim:-d,aciklama}].concat(st.hareketler||[]).slice(0,80);
+        return Object.assign({},st,{miktar,hareketler:har}); }); }
+      catch(e){ toast("Belge kaydedildi; stok kartı birkaç dakika içinde kendiliğinden güncellenecek."); }
+    }
+  };
+  uygula.geri=()=>{ r.stokEtkisi=eski; }; // belge kaydedilemezse belgenin stok etkisi eski hâline döner
+  return uygula;
 }
+// Stok kartına yazım: başka cihaz aynı anda yazdıysa kartın güncel hâli okunur ve yalnız bu değişiklik yeniden uygulanır
+async function stokKartaYaz(sid,degistir){
+  for(let i=0;;i++){
+    const st=S.stok[sid]; if(!st) return;
+    try{ delete CAKISMA_ONAY["stok|"+sid]; await put("stok",sid,degistir(st)); delete CAKISMA_ONAY["stok|"+sid]; return; }
+    catch(e){ delete CAKISMA_ONAY["stok|"+sid]; if(!cakismaMi(e)||i>=4) throw e; }
+  }
+}
+async function stokEtkisiUygula(r,tip,zorlaSifir){ await stokEtkisiHazirla(r,tip,zorlaSifir)(); }
 function musteriBakiye(mid){
   let borc=num((S.musteriler[mid]||{}).devir),alacak=0;
   for(const r of list("isemirleri")) if(r.musteriId===mid && KAPALI.includes(r.durum) && !(r.bhAktarildi&&r.bhFaturali)){ borc+=hesap(r.kalemler,r.indirim).genel; alacak+=odenenGonderilmemis(r); }
@@ -360,7 +378,10 @@ const LS_KEY="akcan-oto-servis-yerel";
 function yerelYukle(){ try{ const o=JSON.parse(localStorage.getItem(LS_KEY)||"{}"); for(const c of COLS) S[c]=o[c]||{}; S.ayarlar=Object.assign({},DEF_AYAR,o.ayarlar||{}); }catch(e){} }
 function yerelKaydet(){ try{ localStorage.setItem(LS_KEY,JSON.stringify(S)); }catch(e){} }
 function hataMesaj(e){
-  const c=e&&e.code; const am=e&&e.message&&String(e.message).match(/AKCAN_[A-Z_]+:\s*(.*)$/); if(am) return am[1]; if(e&&e.message&&/JWT|permission|policy/i.test(e.message)) return "Oturum süresi doldu ya da yetkiniz yok. Sayfayı yenileyip tekrar giriş yapın.";
+  const c=e&&e.code;
+  if(/AKCAN_CAKISMA/.test((e&&e.message)||"")) return "Bu kayıt siz düzenlerken başka bir cihazda değiştirildi; değişikliğiniz kaydedilmedi. Ekrandaki bilgileriniz duruyor. Kontrol edip Kaydet'e yeniden basarsanız sizin hâliniz kaydedilir (diğer cihazın değişikliğinin üzerine yazılır); vazgeçerseniz pencereyi kapatıp kaydı yeniden açın.";
+  if(/AKCAN_ESKI_SURUM/.test((e&&e.message)||"")) return "Programın yeni sürümü yayında; bu değişiklik kaydedilmedi ama bu cihazda saklandı. Üstteki Yenile düğmesine basın, açılınca saklanan değişikliği görebilirsiniz.";
+  const am=e&&e.message&&String(e.message).match(/AKCAN_[A-Z_]+:\s*(.*)$/); if(am) return am[1]; if(e&&e.message&&/JWT|permission|policy/i.test(e.message)) return "Oturum süresi doldu ya da yetkiniz yok. Sayfayı yenileyip tekrar giriş yapın.";
   if(c==="invalid_argument") return "Kaydedilemedi: bu sayfada değişiklik yetkiniz yok ya da kayıt çok büyük.";
   if(c==="quota_exceeded") return "Veritabanı dolu. Eski kayıtları silip tekrar deneyin.";
   if(c==="resource_exhausted") return "Çok hızlı işlem yapıldı. Birkaç saniye bekleyip tekrar deneyin.";
@@ -376,14 +397,64 @@ function bhKoru(col,id,obj){
   if(obj.odemeler) obj.odemeler=esle(obj.odemeler,cur.odemeler);
   return obj;
 }
+// 028 kayıt sürümü: program kaydın elindeki sürümünü (data._surum) ve kendi protokol sürümünü (_istemci) gönderir.
+// Kayıt o arada başka cihazda değiştiyse veritabanı yazmayı reddeder (AKCAN_CAKISMA); hiçbir değişiklik sessizce ezilmez.
+const ISTEMCI=2;
+const CAKISMA_ONAY={}; // col|id → sunucudaki güncel sürüm: kullanıcı uyarıyı gördükten sonra bilerek yeniden kaydederse kullanılır
+const cakismaMi=e=>/AKCAN_CAKISMA/.test((e&&e.message)||"");
+const eskiSurumMu=e=>/AKCAN_ESKI_SURUM/.test((e&&e.message)||"");
+// Sunucudan gelen kayıt önbelleğe (gerçek zamanlı güncellemeyle aynı kurallarla) yerleşir
+function sunucuKaydi(col,id,data){
+  if(!data) return;
+  if(col==="ayarlar"){ AY[id]=data; if(id==="genel") S.ayarlar=Object.assign({},DEF_AYAR,data); if(id==="senkron") SENK=data; return; }
+  if(!S[col]) return;
+  if(col==="maliyet"){ S.maliyet[id]=data; maliyetSoon(); return; }
+  if(col==="carigizli"){ S.carigizli[id]=data; if(S.musteriler[id]) devirUygula(S.musteriler[id]); return; }
+  if(["stok","isemirleri","satislar"].includes(col)) maliyetUygula(col,data);
+  if(col==="musteriler") devirUygula(data);
+  S[col][id]=data;
+}
+// Kaydedilemeyen değişiklikler (sürüm ya da çakışma nedeniyle) bu cihazda saklanır; kullanıcı daha sonra görüp yeniden girebilir
+const KURTARMA_KEY="akcan_kurtarma";
+function kurtarmaListe(){ try{ const l=JSON.parse(localStorage.getItem(KURTARMA_KEY)||"[]"); return Array.isArray(l)?l:[]; }catch(e){ return []; } }
+function kurtarmaSakla(col,id,obj,neden){ try{ const l=kurtarmaListe().filter(x=>!(x.col===col&&x.id===id)); l.unshift({col,id,no:obj&&(obj.no||obj.ad||obj.plaka)||id,zaman:Date.now(),neden:neden||"",obj}); localStorage.setItem(KURTARMA_KEY,JSON.stringify(l.slice(0,20))); }catch(e){} }
+function kurtarmaOzet(x){ const o=x.obj||{}, h=o.kalemler?hesap(o.kalemler,o.indirim):null;
+  return [o.no||"",o.plaka?plakaFmt(o.plaka):"",o.musteriAd||o.tedarikciAd||o.ad||"",o.durum||"",h?TL(h.genel):"",
+    (o.kalemler||[]).map(k=>`${num(k.adet)} × ${k.ad||k.kod||""}`).join(", "),
+    (o.tahsilatlar||o.odemeler||[]).map(t=>`${t.yontem||""} ${TL(t.tutar)}`).join(", "),o.not||""].filter(Boolean).join(" · "); }
+async function tazele(col,id){
+  try{ const {data,error}=await sb.from("docs").select("data").eq("col",col).eq("id",id).maybeSingle(); if(error) return null;
+    if(data&&data.data){ sunucuKaydi(col,id,data.data); return data.data; } }catch(e){}
+  return null;
+}
 async function put(col,id,obj){
   obj=Object.assign({},obj,{id,guncelleme:Date.now()});
+  const onceki=col==="ayarlar"?(id==="genel"?S.ayarlar:AY[id]):S[col][id];
   if(col==="ayarlar"){ if(id==="genel") S.ayarlar=obj; else AY[id]=obj; }
   else { obj=bhKoru(col,id,obj); S[col][id]=obj; }
   if(sb){
+    const anahtar=col+"|"+id, gonder=Object.assign({},obj,{_istemci:ISTEMCI});
+    // Formdan sıfırdan kurulan nesnelerde sürüm yoksa önbellekteki sürüm kullanılır (önbellek gerçek zamanlı güncel tutulur)
+    if(gonder._surum===undefined&&onceki&&onceki._surum!==undefined) gonder._surum=onceki._surum;
+    if(CAKISMA_ONAY[anahtar]!==undefined){ gonder._surum=CAKISMA_ONAY[anahtar]; delete CAKISMA_ONAY[anahtar]; }
     for(let i=0;;i++){
-      const {error}=await sb.from("docs").upsert({col,id,data:obj});
-      if(!error) break;
+      const q=sb.from("docs").upsert({col,id,data:gonder});
+      const {data,error}=await (q&&typeof q.select==="function"?q.select("data"):q)||{};
+      if(!error){
+        const d=Array.isArray(data)&&data[0]&&data[0].data;
+        if(d) sunucuKaydi(col,id,d);
+        else if(col!=="ayarlar"&&S[col][id]) S[col][id]._surum=num(gonder._surum)+1; // okuma izni yoksa: tahmini sürüm (yanlışsa yalnız çakışma uyarısı çıkar)
+        try{ const kl=kurtarmaListe(); if(kl.some(x=>x.col===col&&x.id===id)) localStorage.setItem(KURTARMA_KEY,JSON.stringify(kl.filter(x=>!(x.col===col&&x.id===id)))); }catch(e){}
+        break;
+      }
+      if(cakismaMi(error)){
+        // Önbelleği güncel hâle getir; kullanıcının ekranı (F) olduğu gibi kalır
+        if(onceki!==undefined&&col!=="ayarlar") S[col][id]=onceki; 
+        const g=await tazele(col,id); if(g&&g._surum!==undefined) CAKISMA_ONAY[anahtar]=g._surum;
+        if(col!=="stok") kurtarmaSakla(col,id,obj,"başka cihazla çakışma");
+        throw error;
+      }
+      if(eskiSurumMu(error)){ if(onceki!==undefined&&col!=="ayarlar") S[col][id]=onceki; kurtarmaSakla(col,id,obj); surumUyari(true); throw error; }
       if(i<3&&!/permission|policy|JWT|AKCAN_/i.test(error.message||"")){ await new Promise(r=>setTimeout(r,700*(i+1))); continue; }
       throw error;
     }
@@ -522,6 +593,7 @@ function render(){
   if(mod==="giris") return;
   if(mod==="yerel") ban=`<div class="banner warn">Deneme modu: veriler yalnızca bu tarayıcıda tutuluyor.</div>`;
   if(yuklemeHata) ban+=`<div class="banner bad">${esc(yuklemeHata)}</div>`;
+  { const kl=kurtarmaListe(); if(kl.length) ban+=`<div class="banner warn">Bu cihazda kaydedilemeyen ${kl.length} değişiklik saklı (başka cihazla çakışma ya da sürüm yenilemesi). <button class="btn sm" data-act="kurtarmaGoster">Göster</button></div>`; }
   if(view==="panel"&&mod==="bulut"&&SENK) ban+=`<div class="banner ${SENK.durum&&SENK.durum!=="tamam"?"bad":"warn"}" style="${SENK.durum&&SENK.durum!=="tamam"?"":"background:var(--info-soft);color:var(--info)"}">BizimHesap ile son aktarım: ${tarihSaat(SENK.son)}${SENK.not?" · "+esc(SENK.not):""}. Gönderilmeyi bekleyen: ${bekleyen} · BizimHesap'ta faturalaştırılmayı bekleyen taslak: ${taslak}.</div>`;
   if(IMPORT) ban+=`<div class="banner warn">Aktarım sürüyor: ${IMPORT.n} / ${IMPORT.say} kayıt. Bu sayfayı kapatmayın.</div>`;
   $("#main").innerHTML=ban+(mod==="yukleniyor"?`<p class="empty">Yükleniyor…</p>`:(V[view]||V.panel)());
@@ -1262,6 +1334,15 @@ function gunOzeti(gun){
   // Alacak
   if(izin("musteriler")){ const L=vadeAnaliz(); if(L.length) sat.push("",`Vadesi geçen alacak: ${T(L.reduce((t,x)=>t+x.gecen,0))} (${L.length} cari)`); }
   return sat.join("\n");
+}
+const KURTARMA_AD={isemirleri:"İş emri",satislar:"Satış",alislar:"Alış",musteriler:"Müşteri",tedarikciler:"Tedarikçi",stok:"Stok kartı",araclar:"Araç",giderler:"Gider",randevular:"Randevu",personel:"Personel",kasakapanis:"Kasa kapanışı",paketler:"Paket"};
+function kurtarmaHTML(){
+  const l=kurtarmaListe();
+  return `<div class="mh"><h2>Kaydedilemeyen değişiklikler</h2><button class="x" data-act="kapat" aria-label="Kapat">×</button></div><div class="mb">
+  <p class="muted" style="margin-top:0">Bu değişiklikler başka bir cihazla çakıştığı ya da program yenilendiği için kaydedilmedi; yalnız bu cihazda saklanıyor. Kaydın güncel hâlini açıp gerekenleri yeniden girin, sonra buradan silin.</p>
+  ${l.map((x,i)=>`<div class="card" style="padding:10px;margin-bottom:8px"><b>${esc(KURTARMA_AD[x.col]||x.col)} ${esc(String(x.no||""))}</b> <span class="muted">· ${tarihSaat(x.zaman)}${x.neden?" · "+esc(x.neden):""}</span>
+    <div style="margin:6px 0;font-size:13px">${esc(kurtarmaOzet(x))}</div><button class="btn sm" data-act="kurtarmaSil" data-i="${i}">Sil</button></div>`).join("")||`<div class="empty">Saklı değişiklik yok.</div>`}
+  </div>`;
 }
 function ozetHTML(){
   const g=UI.ozetGun||dInput(Date.now()), txt=gunOzeti(g), tel=telKey(S.ayarlar.ozetTel||"");
@@ -2254,9 +2335,9 @@ async function isKaydetVeri(f,hizli){
     if(f.durum==="Onay Bekliyor"&&!f.teklifToken) f.teklifToken=tokenUret();
     if(f.durum==="Teslim Edildi"&&!f.teslim) f.teslim=Date.now();
     f.indirim=num(f.indirim); f.kalemler=f.kalemler.map(k=>Object.assign({},k,{adet:num(k.adet),fiyat:num(k.fiyat),kdv:num(k.kdv)}));
-    await stokEtkisiUygula(f,"is");
+    const stokUygula=stokEtkisiHazirla(f,"is");
     if(f.bhAktarildi){ f.bhAktarildi=false; f.bhDegisti=true; } else if(f.bhAktarildi===undefined) f.bhAktarildi=false;
-    const kayit=JSON.parse(JSON.stringify(f)); await put("isemirleri",f.id,kayit);
+    const kayit=JSON.parse(JSON.stringify(f)); await put("isemirleri",f.id,kayit).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula();
     if(f.randevuId&&S.randevular[f.randevuId]&&!S.randevular[f.randevuId].isEmriId) await put("randevular",f.randevuId,Object.assign({},S.randevular[f.randevuId],{isEmriId:f.id,durum:"Geldi"}));
     return kayit;
 }
@@ -2352,7 +2433,7 @@ let onayCb=null;
 function onay(msg,btn){ return new Promise(res=>{ onayCb=res; $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="onay-ov" style="z-index:30"><div class="sheet narrow" role="dialog" aria-modal="true"><h2 style="font-size:22px;margin-bottom:8px">Emin misiniz?</h2><p>${esc(msg)}</p><div class="actions"><button class="btn" data-act="onayHayir">Vazgeç</button><button class="btn pri" data-act="onayEvet">${esc(btn||"Evet")}</button></div></div></div>`); }); }
 function modalCiz(){
   if(!M){ $("#modal").innerHTML=""; document.body.style.overflow=""; return; }
-  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="personel"?perHTML():M==="izin"?izinHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():M==="paket"?paketHTML():"";
+  const html=M==="is"?isFormHTML():M==="mus"?musHTML():M==="arac"?aracHTML():M==="stok"?stokHTML():M==="satis"?satisHTML():M==="fis"?fisOnizHTML():M==="kisayol"?kisayolHTML():M==="personel"?perHTML():M==="izin"?izinHTML():M==="gider"?giderHTML():M==="sifre"?sifreHTML():M==="randevu"?randevuHTML():M==="alis"?alisHTML():M==="ted"?tedHTML():M==="ozet"?ozetHTML():M==="paket"?paketHTML():M==="kurtarma"?kurtarmaHTML():"";
   const ov=$("#modal .ov:not(#onay-ov)"), sc=ov?ov.scrollTop:0;
   $("#modal").innerHTML=`<div class="ov" data-ovkapat="1"><div class="sheet${M==="satis"||M==="fis"||M==="kisayol"||M==="gider"||M==="sifre"||M==="randevu"||M==="ozet"?" narrow":""}" role="dialog" aria-modal="true">${html}</div></div>`;
   const nov=$("#modal .ov"); if(nov) nov.scrollTop=sc; document.body.style.overflow="hidden";
@@ -2455,6 +2536,8 @@ const csvNum=n=>NF.format(Number(n)||0);
 
 /* ---------- eylemler ---------- */
 const ACT={
+  kurtarmaGoster:()=>{ M="kurtarma"; F={}; modalCiz(); },
+  kurtarmaSil:d=>{ try{ localStorage.setItem(KURTARMA_KEY,JSON.stringify(kurtarmaListe().filter((x,i)=>String(i)!==String(d.i)))); }catch(e){} if(M==="kurtarma"){ if(!kurtarmaListe().length) kapat(); else modalCiz(); } render(); },
   isYeni:()=>isYeni(null), isAc:d=>{ if(Date.now()-(window._surukle||0)<300) return; isAc(d.id); }, kapat:()=>kapat(), satisGit:()=>{location.hash="#satis";},
   isYeniMus:()=>{ const m=F; const a=list("araclar").find(x=>x.musteriId===m.id); isYeni(a||null); if(!a&&F){F.musteriId=m.id;F.musteriAd=m.ad;F.musteriTel=m.tel||"";modalCiz();} },
   isYeniArac:()=>{ const a=S.araclar[F.id]; isYeni(a); },
@@ -2515,15 +2598,16 @@ const ACT={
       const r={id,no:f.no||yeniNo("alislar","ALS"),tedarikciId:ted?ted.id:null,tedarikciAd:ted?ted.ad:String(f.tedarikciAd).trim(),faturaNo:f.faturaNo||"",tarih:(fromInput(f.tarihStr)||gunBasi(Date.now()))+12*3600000,vade:fromInput(f.vadeStr)||null,depo:f.depo||depolar()[0]||"",
         kalemler:f.kalemler.map(k=>({stokId:k.stokId||null,kod:k.kod||"",ad:String(k.ad).trim(),adet:num(k.adet),fiyat:num(k.fiyat),kdv:num(k.kdv)})),odemeler:(f.odemeler||[]).map(o=>Object.assign({},o,{tutar:num(o.tutar)})),
         not:f.not||"",siparisRef:f.siparisRef||[],stokEtkisi:eski?eski.stokEtkisi:{},olusturma:eski?eski.olusturma:Date.now(),iptal:false};
-      await stokEtkisiUygula(r,"alis");
+      if(eski&&f._surum!==undefined) r._surum=f._surum;
+      const stokUygula=stokEtkisiHazirla(r,"alis");
       r.bhAktarildi=false; if(eski&&eski.bhAktarildi) r.bhDegisti=true;
-      await put("alislar",id,r);
+      await put("alislar",id,r).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula();
       if(f.alisGuncelle!==false) for(const k of r.kalemler) if(k.stokId&&num(k.fiyat)>0&&S.stok[k.stokId]&&num(S.stok[k.stokId].alis)!==num(k.fiyat)){ await put("maliyet",k.stokId,{alis:num(k.fiyat)}); S.stok[k.stokId].alis=num(k.fiyat); }
       for(const s of r.siparisRef){ const ie=S.isemirleri[s.isId]; if(!ie) continue; const c=JSON.parse(JSON.stringify(ie)); const x=(c.siparisler||[]).find(y=>y.id===s.sid); if(!x||x.durum==="Geldi") continue; x.durum="Geldi"; x.gelis=Date.now(); if(!c.siparisler.some(y=>y.durum!=="Geldi")&&c.durum==="Parça Bekleniyor") c.durum="İşlemde"; c.dis=c.dis||{}; c.kalemler=c.kalemler||[]; c.tahsilatlar=c.tahsilatlar||[]; await isKaydetVeri(c,true); }
       toast(`${r.no} kaydedildi; stok ${r.depo} deposunda arttı`); kapat();
     }catch(e){ toast(hataMesaj(e)); if(el){ el.disabled=false; el.textContent="Kaydet"; } } },
   alisIptal:async()=>{ { const x=S.alislar[F.id]; if(x&&x.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } if(!await onay(`${F.no} iptal edilsin mi? Stoğa eklenen ürünler geri düşülür, BizimHesap'taki belge ve ödemeler iptal edilir.`,"İptal et")) return;
-    const r=JSON.parse(JSON.stringify(S.alislar[F.id])); r.iptal=true; await stokEtkisiUygula(r,"alis",true); r.bhAktarildi=false; await put("alislar",r.id,r); toast("Alış iptal edildi"); kapat(); },
+    const r=JSON.parse(JSON.stringify(S.alislar[F.id])); r.iptal=true; const stokUygula=stokEtkisiHazirla(r,"alis",true); r.bhAktarildi=false; await put("alislar",r.id,r).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula(); toast("Alış iptal edildi"); kapat(); },
   tedF:d=>{ UI.tedF=d.v||""; render(); },
   tedAc:d=>{ const t=S.tedarikciler[d.id]; if(!t) return; F=JSON.parse(JSON.stringify(t)); M="ted"; modalCiz(); },
   tedOdemeYeni:()=>{ F={id:null,secId:""}; M="ted"; modalCiz(); },
@@ -2717,7 +2801,7 @@ const ACT={
   bakimKm:d=>{ const k=num(F.km); if(!k){toast("Önce kilometreyi girin");return;} F.sonrakiBakimKm=String(k+(+d.km)); const el=$("#f-sonrakiBakimKm"); if(el) el.value=F.sonrakiBakimKm; },
   isKaydet:()=>isKaydet(),
   isSil:async()=>{ { const x=S.isemirleri[F.id]; if(x&&x.bhGuid){ toast("BizimHesap'a gönderilmiş iş emri silinemez; durumunu İptal yapın."); return; } } if(!await onay(`${F.no} silinsin mi? Stoktan düşülen parçalar depoya geri eklenir.`,"Sil")) return;
-    try{ const r=S.isemirleri[F.id]; if(r){ const c=JSON.parse(JSON.stringify(r)); await stokEtkisiUygula(c,"is",true); } await del("isemirleri",F.id); toast("İş emri silindi"); kapat(); }catch(e){toast(hataMesaj(e));} },
+    try{ const r=S.isemirleri[F.id]; const stokUygula=r?stokEtkisiHazirla(JSON.parse(JSON.stringify(r)),"is",true):null; await del("isemirleri",F.id); if(stokUygula) await stokUygula(); toast("İş emri silindi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   fisIndir:()=>{ const tip=M==="satis"?"satis":"is", r=tip==="is"?(S.isemirleri[F.id]||F):F; yazdir(fisDoc(r,tip)); },
   disYansit:()=>{ const u=disUcret(F); if(!u){ toast("Önce dış servis faturasını yazın"); return; } const m=num(S.ayarlar.disServisKar), fiyat=r2(u*(1+m/100));
     const ad=`${(F.dis&&F.dis.firma)||"Dış servis"} – dış servis işçiliği`; let k=F.kalemler.find(x=>x.disServis);
@@ -2800,12 +2884,12 @@ const ACT={
         tahsilatlar:tah,iptal:false,stokEtkisi:{},bhAktarildi:false};
       const satan=(KULLANICI&&(KULLANICI.ad||KULLANICI.eposta))||""; if(satan) s.satan=satan;
       if(asim) s.iskontoAsim={oran,sinir:sn};
-      await stokEtkisiUygula(s,"satis"); await put("satislar",s.id,s);
+      const stokUygula=stokEtkisiHazirla(s,"satis"); await put("satislar",s.id,s).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula();
       UI.sepet=[]; UI.satisMusteri=""; UI.satisIndirim=0; UI.satisOdemeler=[]; render(); toast(`${s.no} tamamlandı: ${TL(h.genel)}`);
     }catch(e){ toast(hataMesaj(e)); if(btn) btn.disabled=false; } },
   satisAc:d=>{ const s=S.satislar[d.id]; if(!s) return; F=JSON.parse(JSON.stringify(s)); M="satis"; modalCiz(); },
   satisIptal:async()=>{ { const x=S.satislar[F.id]; if(x&&x.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } if(!await onay(`${F.no} iptal edilsin mi? Ürünler depoya geri eklenir.`,"İptal et")) return;
-    try{ const s=JSON.parse(JSON.stringify(S.satislar[F.id])); s.iptal=true; if(s.bhAktarildi){ s.bhAktarildi=false; s.bhDegisti=true; } await stokEtkisiUygula(s,"satis"); await put("satislar",s.id,s); toast("Satış iptal edildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
+    try{ const s=JSON.parse(JSON.stringify(S.satislar[F.id])); s.iptal=true; if(s.bhAktarildi){ s.bhAktarildi=false; s.bhDegisti=true; } const stokUygula=stokEtkisiHazirla(s,"satis"); await put("satislar",s.id,s).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula(); toast("Satış iptal edildi"); kapat(); }catch(e){toast(hataMesaj(e));} },
   ayarKaydet:async()=>{ try{ const A=Object.assign({},S.ayarlar); document.querySelectorAll("[data-a]").forEach(el=>{A[el.dataset.a]=el.value;}); A.onek=String(A.onek||"SRV").replace(/[^A-Za-z0-9]/g,"").toUpperCase()||"SRV";
     await put("ayarlar","genel",A); for(const k in TASLAK) if(k.startsWith("a-")) delete TASLAK[k]; render(); toast("Ayarlar kaydedildi"); }catch(e){toast(hataMesaj(e));} },
   yedekAl:()=>{ const o={surum:1,tarih:new Date().toISOString()}; for(const c of COLS) o[c]=S[c]; o.ayarlar=S.ayarlar; const d=new Date();
@@ -2931,7 +3015,7 @@ document.addEventListener("change",e=>{
       if(!await onay(o.kaynak==="BizimHesap"?`BizimHesap aktarımı: ${Object.keys(o.stok||{}).length} ürün, ${Object.keys(o.musteriler||{}).length} müşteri, ${Object.keys(o.araclar||{}).length} araç programa eklenecek. Birkaç dakika sürebilir.`:`${say} kayıt geri yüklenecek. Aynı numaralı kayıtların üzerine yazılır.`,o.kaynak==="BizimHesap"?"Aktar":"Geri yükle")) return;
       const isler=[]; for(const c of ["musteriler","araclar","stok","isemirleri","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler","paketler",...(YON()?["maliyet"]:[])]) for(const [id,v] of Object.entries(o[c]||{})) if(!(v.kaynak==="BizimHesap"&&S[c][id]&&S[c][id].kaynak==="BizimHesap")) isler.push([c,id,v]);
       let n=0, hata=null; IMPORT={n:0,say:isler.length}; render();
-      const isci=async()=>{ while(isler.length&&!hata){ const [c,id,v]=isler.shift(); try{ await put(c,id,v); n++; IMPORT.n=n; if(n%20===0) renderSoon(); }catch(err){ hata=err; } } };
+      const isci=async()=>{ while(isler.length&&!hata){ const [c,id,v]=isler.shift(); try{ const y=Object.assign({},v); delete y._surum; /* yedekten geri yükleme bilinçli üzerine yazmadır: güncel sürüm kullanılır */ await put(c,id,y); n++; IMPORT.n=n; if(n%20===0) renderSoon(); }catch(err){ hata=err; } } };
       await Promise.all([isci(),isci(),isci(),isci(),isci()]);
       try{ if(!hata&&o.ayarlar) await put("ayarlar","genel",Object.assign({},DEF_AYAR,o.ayarlar)); }catch(err){ hata=err; }
       IMPORT=null; render(); toast(hata?`${n} kayıt yüklendi, sonra durdu: ${hataMesaj(hata)} Dosyayı tekrar seçerseniz kaldığı yerden devam eder.`:`${n} kayıt aktarıldı`); })(); }
@@ -2945,13 +3029,19 @@ window.addEventListener("hashchange",()=>{ const once=view; view=hashView(); if(
 
 try{ const g=localStorage.getItem("akcan_isgor"); if(g==="pano"||g==="liste") UI.isGorunum=g; }catch(e){}
 if("serviceWorker" in navigator&&location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
-/* Yeni sürüm uyarısı: sayfa açıkken site güncellenirse kullanıcıya yenileme önerilir. */
-(function(){ if(location.protocol!=="https:") return; let ilk=null, gosterildi=false;
+/* Yeni sürüm uyarısı: sayfa açıkken site güncellenirse kullanıcıya yenileme önerilir.
+   Yenilemede açık penceredeki kaydedilmemiş bilgiler bu cihazda saklanır (kurtarma), sayfa açılınca gösterilir. */
+let _surumBant=null;
+function surumUyari(){
+  if(_surumBant) return; const d=document.createElement("div"); d.className="surum-uyari";
+  d.innerHTML='Programın yeni sürümü hazır. <button class="btn sm pri" type="button">Şimdi yenile</button>';
+  d.querySelector("button").onclick=()=>{ try{ if(M&&F&&F.id){ const col={is:"isemirleri",satis:"satislar",alis:"alislar",mus:"musteriler",ted:"tedarikciler",stok:"stok",arac:"araclar"}[M]; if(col) kurtarmaSakla(col,F.id,F,"yenilemeden önce açık pencere"); } }catch(e){} location.reload(); };
+  document.body.appendChild(d); _surumBant=d;
+}
+(function(){ if(location.protocol!=="https:") return; let ilk=null;
   const ozet=t=>{ let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return h; };
-  const kontrol=async()=>{ if(gosterildi||document.hidden) return; try{ const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const h=ozet(await r.text());
-    if(ilk==null){ ilk=h; return; } if(h!==ilk){ gosterildi=true; const d=document.createElement("div"); d.className="surum-uyari";
-      d.innerHTML='Programın yeni sürümü hazır. <button class="btn sm pri" type="button">Şimdi yenile</button>';
-      d.querySelector("button").onclick=()=>location.reload(); document.body.appendChild(d); } }catch(e){} };
+  const kontrol=async()=>{ if(_surumBant||document.hidden) return; try{ const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const h=ozet(await r.text());
+    if(ilk==null){ ilk=h; return; } if(h!==ilk) surumUyari(); }catch(e){} };
   kontrol(); setInterval(kontrol,10*60000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) kontrol(); }); })();
 baslat();
 
@@ -3369,7 +3459,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

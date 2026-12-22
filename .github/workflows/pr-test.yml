@@ -147,6 +147,9 @@ jobs:
       - name: 026 bh görünümleri (ayrıştırma, raporlar, yalnız yönetici, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/026-bh-gorunumler.sh
+      - name: 028 kayıt sürümü (canlı zincirle; iç yazımlar, en düşük sürüm, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/028-kayit-surumu.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

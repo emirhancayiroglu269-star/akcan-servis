@@ -11,10 +11,21 @@ const kanon = (v: unknown): string => v && typeof v === "object" && !Array.isArr
   : Array.isArray(v) ? "[" + v.map(kanon).join(",") + "]" : JSON.stringify(v ?? null);
 const ayni = (a: Rec, b: Rec, keys: string[]) => keys.every((k) => kanon(a?.[k]) === kanon(b?.[k]));
 
+// 028: satırlar okunan kopyanın sürümünü (data._surum) taşır; okunduktan sonra programda değişen kayıt yazılmaz
+// (AKCAN_CAKISMA). Parti çakışırsa satır satır yazılır, çakışanlar atlanır ve sonraki çalışmada yeniden denenir.
+let ATLANAN = 0;
 async function upsertMany(rows: { col: string; id: string; data: Rec }[]) {
   for (let i = 0; i < rows.length; i += 500) {
-    const { error } = await sb.from("docs").upsert(rows.slice(i, i + 500).map((r) => ({ ...r, data: { ...r.data, id: r.id } })));
-    if (error) throw error;
+    const parti = rows.slice(i, i + 500).map((r) => ({ ...r, data: { ...r.data, id: r.id } }));
+    const { error } = await sb.from("docs").upsert(parti);
+    if (!error) continue;
+    if (!/AKCAN_CAKISMA/.test(error.message || "")) throw error;
+    for (const r of parti) {
+      const { error: e2 } = await sb.from("docs").upsert(r);
+      if (!e2) continue;
+      if (/AKCAN_CAKISMA/.test(e2.message || "")) { ATLANAN++; continue; }
+      throw e2;
+    }
   }
 }
 
@@ -22,6 +33,7 @@ Deno.serve(async (req) => {
   if (!(await sistemYetkili(req, sb))) return json({ error: "yetkisiz" }, 401);
   if (!TOKEN) return json({ error: "BH_TOKEN tanımlı değil" }, 500);
   const now = Date.now();
+  ATLANAN = 0;
   const not: string[] = [];
   try {
     // --- Tanımlar
@@ -180,7 +192,7 @@ Deno.serve(async (req) => {
     await upsertMany(musYaz);
     await upsertMany(aracYaz);
 
-    const ozet = `${stokYaz.length} ürün, ${musYaz.length} müşteri güncellendi${aracYaz.length ? `, ${aracYaz.length} araç eklendi` : ""}${tedYaz ? `, ${tedYaz} tedarikçi` : ""}`;
+    const ozet = `${stokYaz.length} ürün, ${musYaz.length} müşteri güncellendi${aracYaz.length ? `, ${aracYaz.length} araç eklendi` : ""}${tedYaz ? `, ${tedYaz} tedarikçi` : ""}${ATLANAN ? `, ${ATLANAN} kayıt programda o an değiştiği için sonraki çalışmaya bırakıldı` : ""}`;
     await putDoc("ayarlar", "senkron", { son: Date.now(), durum: "tamam", not: ozet + (not.length ? " · " + not.join(" · ") : ""), urun: urunler.length, musteri: musBH.length });
     return json({ ok: true, ozet, not });
   } catch (e) {

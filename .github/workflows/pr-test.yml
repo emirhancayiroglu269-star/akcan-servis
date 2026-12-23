@@ -156,6 +156,9 @@ jobs:
       - name: 030 bh görünüm yetkileri (yalnız SELECT, roller, görünümden yazma kapalı, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/030-bh-gorunum-yetki.sh
+      - name: 031 istemci izleme (eski/yeni sayaç, kayıt engellenmez, yalnız yönetici, en düşük sürüm, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/031-istemci-izleme.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

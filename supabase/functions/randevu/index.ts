@@ -2,6 +2,7 @@
 // Giriş gerektirmez. Dışarıya yalnızca boş/dolu saat bilgisi verir; başka müşterinin bilgisi dönmez.
 // Talepler programa "Talep" durumunda düşer, servis onaylayınca kesinleşir.
 import { sb } from "../_shared/bh.ts";
+import { vinDogrula } from "./vin.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 const yanit = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -83,15 +84,17 @@ Deno.serve(async (req) => {
 
     if (req.method === "POST") {
       const b = await req.json().catch(() => ({}));
+      if (!b || typeof b !== "object" || Array.isArray(b)) return yanit({ hata: "Geçersiz istek" }, 400);
       if (b.web) return yanit({ ok: true }); // bot tuzağı
       const ad = String(b.ad || "").trim().slice(0, 80), tel = telKey(b.tel), plaka = plakaKey(b.plaka).slice(0, 12);
       const depo = C.depolar.includes(b.depo) ? b.depo : "", gun = String(b.gun || ""), saatS = String(b.saat || "");
       const is = String(b.is || "").trim().slice(0, 80), detay = String(b.detay || "").trim().slice(0, 1000);
-      const sasi = String(b.sasi || "").toLocaleUpperCase("tr-TR").replace(/[\s-]/g, "").replace(/İ/g, "I");
+      const vin = vinDogrula(b.sasi); // istemci kontrolüne güvenilmez: kurallar burada yeniden uygulanır
       if (ad.length < 2) return yanit({ hata: "Adınızı yazın." }, 400);
       if (!/^5\d{9}$/.test(tel)) return yanit({ hata: "Cep telefonunuzu 05xx xxx xx xx şeklinde yazın." }, 400);
       if (!depo) return yanit({ hata: "Şube seçin." }, 400);
-      if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(sasi)) return yanit({ hata: "Şase numarasını ruhsattaki gibi 17 hane olarak yazın (I, O, Q harfleri bulunmaz)." }, 400);
+      if (!vin.gecerli) return yanit({ hata: "Şase numarası geçersiz: " + vin.mesaj, alan: "sasi", kod: "VIN_" + vin.kod.toUpperCase() }, 400);
+      const sasi = vin.deger; // normalize edilmiş (boşluksuz, büyük harf) değer kaydedilir
       if (detay.length < 10) return yanit({ hata: "Yapılacak işi ya da aracın şikayetini biraz daha detaylı yazın." }, 400);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(gun) || gun < bugun || gun > sonGun) return yanit({ hata: "Geçerli bir gün seçin." }, 400);
       const m = dk(saatS, -1); if (m < 0) return yanit({ hata: "Saat seçin." }, 400);

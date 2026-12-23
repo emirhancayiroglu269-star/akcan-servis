@@ -2102,7 +2102,7 @@ const RDURUM_AD={"Talep":"Onay bekliyor"};
 const randevuMesaj=(sab,x)=>sablonDoldur(S.ayarlar[sab]||DEF_AYAR[sab],{musteri:x.musteriAd||"müşterimiz",plaka:x.plaka?plakaFmt(x.plaka)+" plakalı aracınız için":"",tarih:new Date(x.tarih).toLocaleDateString("tr-TR",{day:"numeric",month:"long",weekday:"long"}),saat:saat(x.tarih),sube:x.depo||""}).replace(/\s+/g," ").trim();
 const randevuRow=x=>`<div class="row" tabindex="0" data-act="randevuAc" data-id="${esc(x.id)}">
   <div class="lead" style="font-weight:800;font-variant-numeric:tabular-nums">${saat(x.tarih)}</div>
-  <div class="main"><div class="t1">${x.plaka?`<span class="plaka" style="font-size:14px">${esc(plakaFmt(x.plaka))}</span> `:""}${esc(x.musteriAd||"")}</div><div class="t2">${esc([x.is,x.depo,x.sure?x.sure+" dk":""].filter(Boolean).join(" · "))}</div>${x.detay?`<div class="t2" style="white-space:normal">${esc(String(x.detay).slice(0,140))}${String(x.detay).length>140?"…":""}</div>`:""}</div>
+  <div class="main"><div class="t1">${x.plaka?`<span class="plaka" style="font-size:14px">${esc(plakaFmt(x.plaka))}</span> `:""}${esc(x.musteriAd||"")}</div><div class="t2">${esc([x.is,x.depo,x.sure?x.sure+" dk":""].filter(Boolean).join(" · "))}</div>${x.detay?`<div class="t2" style="white-space:normal">${esc(String(x.detay).slice(0,140))}${String(x.detay).length>140?"…":""}</div>`:""}${(u=>u?`<div class="t2 vin-uyari" style="white-space:normal;color:#b26a00">⚠ ${esc(u)}</div>`:"")(vinRandevuUyari(x.sasi))}</div>
   <div class="end"><span class="pill ${RDURUM[x.durum]||"p-Beklemede"}">${esc(RDURUM_AD[x.durum]||x.durum)}</span>${x.kaynak==="online"?`<div class="t2">online</div>`:""}${x.durum==="Talep"?`<div style="margin-top:4px;display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" data-act="randevuReddet" data-id="${esc(x.id)}">Reddet</button><button class="btn sm pri" data-act="randevuOnayla" data-id="${esc(x.id)}">Onayla</button></div>`:x.durum==="Bekleniyor"?`<div style="margin-top:4px"><button class="btn sm pri" data-act="randevuGeldi" data-id="${esc(x.id)}">Geldi · iş emri aç</button></div>`:x.isEmriId&&S.isemirleri[x.isEmriId]?`<div class="t2">${esc(S.isemirleri[x.isEmriId].no)}</div>`:""}</div></div>`;
 function randevuAyar(){ const A=S.ayarlar, dkf=(v,d)=>{ const m=String(v||"").match(/^(\d{1,2})[:.](\d{2})$/); return m?+m[1]*60+ +m[2]:d; };
   return {bas:dkf(A.randevuBas,540),bit:dkf(A.randevuBit,1080),slot:Math.max(15,num(A.randevuSlot)||60),kap:Math.max(1,num(A.randevuSlotKap)||2)}; }
@@ -2147,7 +2147,7 @@ function randevuHTML(){ const x=F, yeni=!x.id;
     <label class="f">Müşteri<input id="r-mus" data-m="musteriAd" value="${esc(x.musteriAd||"")}"></label>
     <label class="f">Telefon<input id="r-tel" type="tel" data-m="tel" value="${esc(x.tel||"")}"></label>
     <label class="f">Şube<select id="r-depo" data-m="depo">${opt([...new Set(randevuSubeleri().concat(x.depo?[x.depo]:[]))],x.depo)}</select></label>
-    ${sasiAlanHTML("r-sasi",'data-m="sasi"',x.sasi)}
+    ${sasiAlanHTML("r-sasi",'data-m="sasi"',x.sasi,true)}
   </div>
   <label class="f" style="margin-top:10px">İşlem türü<input id="r-is" data-m="is" value="${esc(x.is||"")}" placeholder="Periyodik bakım, fren kontrolü…"></label>
   <label class="f" style="margin-top:10px">Yapılacak iş / şikayet (detay)<textarea id="r-detay" data-m="detay" rows="3">${esc(x.detay||"")}</textarea></label>
@@ -2655,9 +2655,16 @@ const ACT={
     if(!plakaKey(x.plaka)&&!String(x.musteriAd||"").trim()){ toast("Plaka ya da müşteri adı girin"); return; }
     const pk=plakaKey(x.plaka), a=pk?list("araclar").find(y=>plakaKey(y.plaka)===pk):null, m=a?S.musteriler[a.musteriId]:null;
     const id=x.id||uid(), eski=S.randevular[id]||{};
+    // Şase isteğe bağlı; yazıldıysa format kuralları zorunlu. Eski kayıttaki değer değiştirilmeden kaydediliyorsa dokunulmaz.
+    let sasiYeni=""; const sasiHam=String(x.sasi||"").trim();
+    if(sasiHam){ const vd=vinDogrula(sasiHam);
+      if(vd.gecerli) sasiYeni=vd.deger;
+      else if(eski.sasi&&sasiHam===String(eski.sasi).trim()) sasiYeni=eski.sasi;
+      else { toast("Şase numarası: "+vd.mesaj); const e=document.getElementById("r-sasi"); if(e) e.focus(); return; } }
+    else if(a&&a.sasi&&vinDogrula(a.sasi).gecerli) sasiYeni=vinDogrula(a.sasi).deger;
     const kap=num(S.ayarlar.randevuKapasite)||8, bg=gunBasi(t), say=list("randevular").filter(y=>y.id!==id&&y.tarih>=bg&&y.tarih<bg+86400000&&!["İptal","Gelmedi"].includes(y.durum)&&(y.depo||"")===(x.depo||"")).length;
     if(!x.id&&say>=kap&&!await onay(`O gün ${x.depo||""} şubesinde ${say} randevu var (günlük kapasite ${kap}). Yine de eklensin mi?`,"Ekle")) return;
-    await put("randevular",id,{...eski,tarih:t,sure:num(x.sure)||60,plaka:pk,aracId:a?a.id:(x.aracId||null),musteriAd:String(x.musteriAd||"").trim()||(m?m.ad:""),tel:String(x.tel||"").trim()||(m?m.tel||"":""),depo:x.depo||"",is:x.is||"",sasi:String(x.sasi||"").toLocaleUpperCase("tr-TR").replace(/[\s-]/g,"")||(a?a.sasi||"":""),detay:String(x.detay||"").trim(),durum:x.durum||"Bekleniyor",isEmriId:eski.isEmriId||null,olusturma:eski.olusturma||Date.now()});
+    await put("randevular",id,{...eski,tarih:t,sure:num(x.sure)||60,plaka:pk,aracId:a?a.id:(x.aracId||null),musteriAd:String(x.musteriAd||"").trim()||(m?m.ad:""),tel:String(x.tel||"").trim()||(m?m.tel||"":""),depo:x.depo||"",is:x.is||"",sasi:sasiYeni,detay:String(x.detay||"").trim(),durum:x.durum||"Bekleniyor",isEmriId:eski.isEmriId||null,olusturma:eski.olusturma||Date.now()});
     toast("Randevu kaydedildi"); UI.randevuGun=dInput(t); kapat(); },
   randevuSil:async()=>{ if(!await onay("Randevu silinsin mi?","Sil")) return; await del("randevular",F.id); toast("Randevu silindi"); kapat(); },
   randevuGeldi:async d=>{ const x=S.randevular[d.id]; if(!x) return;
@@ -3133,6 +3140,50 @@ const VIN_YILLI=new Set(["WVW","WV1","WV2","WVG","WAU","WUA","TRU","TMB","VSS","
 const VIN_YIL_KOD="ABCDEFGHJKLMNPRSTVWXY123456789";
 const vinTemizle=s=>String(s||"").toUpperCase().replace(/O/g,"0").replace(/Q/g,"0").replace(/I/g,"1").replace(/[^A-Z0-9]/g,"");
 const vinGecerli=v=>/^[A-HJ-NPR-Z0-9]{17}$/.test(v);
+/* ---- Şase (VIN) format doğrulaması: supabase/functions/randevu/vin.ts ile birebir aynı (t70 testi denetler) ---- */
+const VIN_UZUNLUK=17, VIN_TR_HARF="ÇĞİÖŞÜçğıöşü";
+const vinBuyut=c=>{ const u=c.toUpperCase(); return Array.from(u).length===1?u:c; };
+const vinNormalize=ham=>Array.from(String(ham==null?"":ham).replace(/\s+/g,"")).map(vinBuyut).join("");
+function vinDogrula(ham){
+  const sonuc=o=>Object.assign({deger:"",gecerli:false,kod:"",mesaj:"",uzunluk:0,eksik:0,fazla:0,gecersiz:[]},o);
+  if(ham!==null&&ham!==undefined&&typeof ham!=="string") return sonuc({kod:"tur",mesaj:"Şase numarası metin olarak gönderilmeli."});
+  const harfler=Array.from(String(ham==null?"":ham).replace(/\s+/g,"")), deger=harfler.map(vinBuyut).join(""), uzunluk=harfler.length;
+  if(!uzunluk) return sonuc({kod:"bos",mesaj:"Şase numarasını yazın (17 karakter).",eksik:VIN_UZUNLUK});
+  const gecersiz=[];
+  for(const c of harfler){ const u=vinBuyut(c), tur=VIN_TR_HARF.includes(c)?"turkce":/^[IOQ]$/.test(u)?"ioq":/^[A-Z0-9]$/.test(u)?"":"ozel";
+    if(tur&&!gecersiz.some(g=>g.karakter===u&&g.tur===tur)) gecersiz.push({karakter:u,tur}); }
+  const eksik=Math.max(0,VIN_UZUNLUK-uzunluk), fazla=Math.max(0,uzunluk-VIN_UZUNLUK);
+  const liste=tur=>gecersiz.filter(g=>g.tur===tur).map(g=>g.karakter), tr=liste("turkce"), ioq=liste("ioq"), oz=liste("ozel"), parca=[];
+  if(tr.length) parca.push(`Türkçe karakter kullanılamaz: ${tr.join(", ")}`);
+  if(ioq.length) parca.push(`${ioq.join(", ")} harfi şase numarasında bulunmaz (${ioq.map(h=>h+" yerine "+(h==="I"?"1":"0")).join(", ")} olabilir)`);
+  if(oz.length) parca.push(`Özel karakter ve sembol kabul edilmez: ${oz.map(c=>"“"+c+"”").join(" ")}`);
+  if(eksik) parca.push(`${eksik} karakter eksik (${uzunluk}/17)`);
+  if(fazla) parca.push(`${fazla} karakter fazla (${uzunluk}/17)`);
+  if(parca.length) return sonuc({deger,kod:tr.length?"turkce":ioq.length?"ioq":oz.length?"ozel":eksik?"eksik":"fazla",mesaj:parca.join(" · "),uzunluk,eksik,fazla,gecersiz});
+  return sonuc({deger,gecerli:true,kod:"tamam",mesaj:"Şase numarası formatı geçerli (17/17).",uzunluk});
+}
+/* Ayrı katman (format kontrolünden bağımsız): kontrol hanesi ve üretici çözümlemesi. Talebi reddetmez, yönetime uyarı verir.
+   Kontrol hanesi (9. hane) yalnızca Kuzey Amerika şaselerinde (ilk hane 1-5) zorunludur; Avrupa ve diğer pazarlarda uygulanmaz. */
+function vinKontrolHanesi(v){
+  if(!vinGecerli(v)||!/^[1-5]/.test(v)) return "uygulanmaz";
+  const D="0123456789", H="ABCDEFGHJKLMNPRSTUVWXYZ", K=[1,2,3,4,5,6,7,8,1,2,3,4,5,7,9,2,3,4,5,6,7,8,9], A=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+  let t=0; for(let i=0;i<17;i++){ const c=v[i], d=D.indexOf(c); t+=(d>=0?d:K[H.indexOf(c)])*A[i]; }
+  const k=t%11; return (k===10?"X":String(k))===v[8]?"gecerli":"hatali";
+}
+function vinRandevuUyari(sasi){
+  if(!String(sasi||"").trim()) return "";
+  const d=vinDogrula(sasi); if(!d.gecerli) return "Şase formatı hatalı: "+d.mesaj;
+  if(vinKontrolHanesi(d.deger)==="hatali") return "Kontrol hanesi tutmuyor (Kuzey Amerika şasesi) — ruhsattan kontrol edin";
+  const c=vinCoz(d.deger); if(!c||!c.marka) return "Şase çözümlenemedi (üretici tanınmadı) — ruhsattan kontrol edin";
+  return "";
+}
+function vinRandevuBilgiHTML(sasi){
+  if(!String(sasi||"").trim()) return `<div class="muted" style="font-size:12px;margin-top:3px">17 karakter · isteğe bağlı</div>`;
+  const d=vinDogrula(sasi);
+  if(!d.gecerli) return `<div style="font-size:12px;margin-top:3px;color:var(--bad,#c62828)">✗ ${esc(d.mesaj)}</div>`;
+  const c=vinCoz(d.deger), u=vinRandevuUyari(sasi);
+  return `<div style="font-size:12px;margin-top:3px;color:var(--ok,#2e7d32)">✓ ${esc(d.mesaj)}${c&&c.marka?" · "+esc(c.marka):""}</div>${u?`<div style="font-size:12px;margin-top:2px;color:#b26a00">⚠ ${esc(u)}</div>`:""}`;
+}
 function vinCoz(ham){
   const v=vinTemizle(ham); if(!vinGecerli(v)) return null;
   const w=v.slice(0,3), marka=WMI[w]||WMI2[v.slice(0,2)]||"";
@@ -3163,8 +3214,8 @@ function vinBilgiHTML(sasi){
   if(!c) return `<div class="muted" style="font-size:12px;margin-top:3px">${t.length} / 17 karakter${/[IOQ]/i.test(sasi)?" · şasede I, O, Q harfi olmaz":""}</div>`;
   return `<div class="muted" style="font-size:12px;margin-top:3px">✓ Geçerli şase${c.marka?" · "+esc(c.marka):""}${c.yil?" · tahmini "+c.yil+" model":""}</div>`;
 }
-function sasiAlanHTML(id,attr,val){
-  return `<label class="f">Şasi no<span style="display:flex;gap:6px"><input id="${id}" ${attr} value="${esc(val||"")}" maxlength="21" autocapitalize="characters" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="sasiOkut">Okut</button></span><span id="${id}-bilgi">${vinBilgiHTML(val)}</span></label>`;
+function sasiAlanHTML(id,attr,val,siki){
+  return `<label class="f">Şasi no<span style="display:flex;gap:6px"><input id="${id}" ${attr} value="${esc(val||"")}" maxlength="${siki?40:21}" autocapitalize="characters" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="btn sm" data-act="sasiOkut">Okut</button></span><span id="${id}-bilgi">${siki?vinRandevuBilgiHTML(val):vinBilgiHTML(val)}</span></label>`;
 }
 
 /* Kamerayla şase okuma: barkod varsa doğrudan, yoksa fotoğraftaki yazı okunur */
@@ -3465,7 +3516,8 @@ document.addEventListener("input",e=>{
     dd.innerHTML=res.length?`<div class="dd">${res.map(s=>`<div data-act="pkEkle" data-id="${esc(s.id)}">${muadilEtiket(s)}<b>${esc(s.kod||"")}</b> ${esc(s.ad)} <small>${depoOzet(s,"")} · ${TL(s.satis)}</small></div>`).join("")}</div>`:""; return; }
   if(t.id==="sasi-input"){ const b=$("#sasi-input-bilgi"); if(b) b.innerHTML=vinBilgiHTML(t.value); return; }
   if(F&&(d.f==="sasi"||d.ar==="sasi"||(d.m==="sasi"&&M==="randevu"))){
-    const b=document.getElementById(t.id+"-bilgi"); if(b) b.innerHTML=vinBilgiHTML(t.value);
+    if(M==="randevu"){ const u=Array.from(t.value).map(vinBuyut).join(""); if(u!==t.value){ const a=t.selectionStart,z=t.selectionEnd; t.value=u; try{ t.setSelectionRange(a,z); }catch(_e){} } F.sasi=t.value; }
+    const b=document.getElementById(t.id+"-bilgi"); if(b) b.innerHTML=M==="randevu"?vinRandevuBilgiHTML(t.value):vinBilgiHTML(t.value);
     if(M!=="randevu"){ const v=vinTemizle(t.value); if(vinGecerli(v)){ const c=vinUygula(F); F.sasi=t.value; if(c&&c.dolan.length){ sasiAlanlariYenile(c); const s=document.getElementById(t.id); if(s) s.value=t.value; toast("Şaseden: "+c.dolan.join(", ")+" (kontrol edin)"); } } }
   }
 });
@@ -3484,7 +3536,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

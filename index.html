@@ -1517,6 +1517,16 @@ function netKarHesap(brut,giderler){
   const isletmeTop=r2(t.isletme+t.personel+t.finansman), vergiOncesi=r2(brut-isletmeTop), vergiSonrasi=r2(vergiOncesi-t.vergi);
   return {brut:r2(brut),...t,isletmeTop,vergiOncesi,vergiSonrasi};
 }
+// Günlük ciro: her gün yerel gece yarısından bir sonraki günün gece yarısına kadardır (bitiş hariç).
+// Eskiden gün 25 saat sayılıyordu; sıradaki günün 00:00–01:00 arasındaki satışlar bir önceki güne yazılıyordu.
+function gunlukCiro(b,e,ie,sa){
+  const gunler=[]; for(let t=b;t<e&&gunler.length<400;t=new Date(new Date(t).getFullYear(),new Date(t).getMonth(),new Date(t).getDate()+1).getTime()) gunler.push({t,s:0,p:0});
+  for(let i=0;i<gunler.length;i++) gunler[i].bit=i+1<gunler.length?gunler[i+1].t:e;
+  const gi=t=>gunler.find(g=>t>=g.t&&t<g.bit);
+  for(const r of ie){const g=gi(r.kapanis); if(g) g.s+=hesap(r.kalemler,r.indirim).genel;}
+  for(const s of sa){const g=gi(s.tarih); if(g) g.p+=hesap(s.kalemler,s.indirim).genel;}
+  return gunler;
+}
 function giderListe(b,e){ return list("giderler").filter(g=>(g.tarih||0)>=b&&(g.tarih||0)<e); }
 V.giderler=()=>{
   const [b,e]=bhAralik(UI.giderAralik);
@@ -1685,10 +1695,7 @@ V.raporlar=()=>{
   for(const r of list("isemirleri").concat(list("satislar"))) if(!r.iptal) for(const t of r.tahsilatlar||[]) if(t.t>=b&&t.t<e&&t.yontem!=="Veresiye") ekle(t.yontem,t.tutar);
   for(const m of list("musteriler")) for(const o of m.odemeler||[]) if(o.t>=b&&o.t<e) ekle(o.yontem||"Nakit",o.tutar);
   // günlük
-  const gunler=[]; for(let t=b;t<e&&gunler.length<400;t=new Date(new Date(t).getFullYear(),new Date(t).getMonth(),new Date(t).getDate()+1).getTime()) gunler.push({t,s:0,p:0});
-  const gi=t=>gunler.find(g=>t>=g.t&&t<g.t+86400000+3600000);
-  for(const r of ie){const g=gi(r.kapanis); if(g) g.s+=hesap(r.kalemler,r.indirim).genel;}
-  for(const s of sa){const g=gi(s.tarih); if(g) g.p+=hesap(s.kalemler,s.indirim).genel;}
+  const gunler=gunlukCiro(b,e,ie,sa);
   // teknisyen
   const tek={}; for(const r of ie){const k=r.teknisyen||"Atanmamış"; tek[k]=tek[k]||{n:0,c:0,i:0,p:0,gun:0,gunN:0}; const h=hesap(r.kalemler,r.indirim); tek[k].n++; tek[k].c+=h.genel; tek[k].i+=h.iscilik; tek[k].p+=h.parca; if(r.giris&&r.kapanis){ tek[k].gun+=Math.max(0,(r.kapanis-r.giris)/86400000); tek[k].gunN++; }}
   const primOran=num(S.ayarlar.primOrani);
@@ -3634,7 +3641,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={netKarHesap,giderSinif,isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={gunlukCiro,netKarHesap,giderSinif,isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

@@ -1498,6 +1498,25 @@ async function kulIslem(govde){
 
 /* ---------- Giderler ---------- */
 const GIDER_KAT=["Kira","Personel / maaş","Elektrik, su, doğalgaz","İnternet, telefon","Yakıt","Vergi, SGK","Muhasebe","Yemek, çay","Temizlik, kırtasiye","Bakım, onarım","Sarf malzeme","Reklam","Diğer"];
+/* Net kâr için gider sınıfları (kategori adına göre; büyük/küçük harf ve boşluk önemsiz).
+   Personel maliyeti BizimHesap'tan gelen "Maaş" / SGK giderlerinden alınır; Personel modülü yalnız takip içindir (çift sayım olmaz).
+   KDV ödemesi kârdan düşülmez (satış kârı zaten KDV hariç); yatırım/demirbaş harcaması ayrı gösterilir;
+   kurumlar vergisi ve stopaj vergi öncesi net kârdan sonra düşülür. Listede olmayan kategori işletme gideridir. */
+const GIDER_SINIF_VARSAYILAN={
+  "maaş":"personel","personel / maaş":"personel","personel":"personel","sgk":"personel","ssk":"personel","vergi/ssk":"personel","vergi/sgk":"personel","vergi, sgk":"personel","prim":"personel",
+  "faiz":"finansman","banka masrafları":"finansman","banka masrafi":"finansman",
+  "kdv":"kdv",
+  "demirbaşlar":"yatirim","demirbaş":"yatirim","çelik kasa":"yatirim","tadilat/demirbaş":"yatirim","kuruluş masraf":"yatirim","kuruluş masrafı":"yatirim",
+  "kurumlar vergisi":"vergi","stopaj":"vergi"};
+const GIDER_SINIF_AD={isletme:"İşletme giderleri",personel:"Personel (maaş, SGK)",finansman:"Finansman (faiz, banka)",kdv:"KDV ödemesi",yatirim:"Yatırım / demirbaş",vergi:"Kurumlar vergisi, stopaj"};
+const giderSinif=k=>GIDER_SINIF_VARSAYILAN[low(String(k||"")).replace(/\s+/g," ").trim()]||"isletme";
+function netKarHesap(brut,giderler){
+  const t={isletme:0,personel:0,finansman:0,kdv:0,yatirim:0,vergi:0};
+  for(const g of giderler) t[giderSinif(g.kategori)]+=num(g.tutar);
+  for(const k in t) t[k]=r2(t[k]);
+  const isletmeTop=r2(t.isletme+t.personel+t.finansman), vergiOncesi=r2(brut-isletmeTop), vergiSonrasi=r2(vergiOncesi-t.vergi);
+  return {brut:r2(brut),...t,isletmeTop,vergiOncesi,vergiSonrasi};
+}
 function giderListe(b,e){ return list("giderler").filter(g=>(g.tarih||0)>=b&&(g.tarih||0)<e); }
 V.giderler=()=>{
   const [b,e]=bhAralik(UI.giderAralik);
@@ -1588,7 +1607,7 @@ V.personel=()=>{
   const a=UI.perAy||ayAnahtar(Date.now()), hepsi=list("personel").sort((x,y)=>String(x.ad).localeCompare(String(y.ad),"tr")), L=hepsi.filter(p=>UI.perTum||p.aktif!==false);
   const O=L.map(p=>({p,o:perOzet(p,a)})), top=k=>O.reduce((s,x)=>s+num(x.o[k]),0);
   return `<div class="top"><h1>Personel</h1><div class="toolbar" style="margin:0"><button class="btn pri" data-act="perYeni">Yeni personel</button></div></div>
-  <p class="muted" style="margin:-6px 0 12px">Maaş, avans, prim, kesinti ve izin takibi. Yalnız yönetici görür. Buradaki kayıtlar BizimHesap'a gönderilmez; maaş ödemesini BizimHesap'a gider olarak ayrıca girmeye devam edin.</p>
+  <p class="muted" style="margin:-6px 0 12px">Maaş, avans, prim, kesinti ve izin takibi. Yalnız yönetici görür. Buradaki kayıtlar BizimHesap'a gönderilmez; maaş ödemesini BizimHesap'a gider olarak ayrıca girmeye devam edin. Net kâra BizimHesap'taki Maaş/SGK giderleri üzerinden girer; buradaki kayıtlar ikinci kez düşülmez.</p>
   <div class="toolbar"><input type="month" id="per-ay" data-u="perAy" value="${esc(a)}" style="width:auto" aria-label="Ay"><span class="muted">${esc(ayAdi(a))}</span>
     <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-act="perTum" ${UI.perTum?"checked":""}> Ayrılanları da göster</label></div>
   <div class="tiles"><div class="tile hl"><div class="k">Aylık maaş toplamı (${L.filter(p=>p.aktif!==false).length} kişi)</div><div class="v">${TL(top("maas"))}</div></div>
@@ -1683,7 +1702,7 @@ V.raporlar=()=>{
   const tahL=Object.entries(tah), tahT=tahL.reduce((s,t)=>s+t[1],0);
   const gider=giderListe(b,e), giderTop=gider.reduce((t,g)=>t+num(g.tutar),0), gkat={};
   for(const g of gider) gkat[g.kategori]=(gkat[g.kategori]||0)+num(g.tutar);
-  const gkatL=Object.entries(gkat).sort((x,y)=>y[1]-x[1]), netKar=r2(sv.kar+pr.kar-giderTop);
+  const gkatL=Object.entries(gkat).sort((x,y)=>y[1]-x[1]), NK=netKarHesap(sv.kar+pr.kar,gider);
   // önceki dönem (aynı uzunluk)
   const ob=b-(e-b), ciroF=(x,y)=>list("isemirleri").filter(r=>KAPALI.includes(r.durum)&&r.kapanis>=x&&r.kapanis<y).reduce((t,r)=>t+hesap(r.kalemler,r.indirim).genel,0)+list("satislar").filter(z=>!z.iptal&&z.tarih>=x&&z.tarih<y).reduce((t,z)=>t+hesap(z.kalemler,z.indirim).genel,0);
   const ciro=sv.genel+pr.genel, onceki=ciroF(ob,b), degisim=onceki>0?(ciro-onceki)/onceki*100:null;
@@ -1710,8 +1729,9 @@ V.raporlar=()=>{
     <div class="tile"><div class="k">İşçilik geliri</div><div class="v">${TL(sv.iscilik)}</div></div>
     <div class="tile"><div class="k">Brüt kâr (KDV hariç)</div><div class="v">${TL(sv.kar+pr.kar)}</div></div>
     <div class="tile"><div class="k">Hesaplanan KDV</div><div class="v">${TL(sv.kdv+pr.kdv)}</div></div>
-    <div class="tile"><div class="k">Giderler (${gider.length})</div><div class="v">${TL(giderTop)}</div></div>
-    <div class="tile hl"><div class="k">Net kâr (brüt kâr − gider)</div><div class="v" style="color:${netKar>=0?"var(--ok)":"var(--bad)"}">${TL(netKar)}</div></div>
+    <div class="tile"><div class="k">İşletme giderleri</div><div class="v">${TL(NK.isletmeTop)}</div><div class="muted" style="font-size:12px">personel ve finansman dahil</div></div>
+    <div class="tile hl"><div class="k">Vergi öncesi net kâr</div><div class="v" style="color:${NK.vergiOncesi>=0?"var(--ok)":"var(--bad)"}">${TL(NK.vergiOncesi)}</div></div>
+    <div class="tile hl"><div class="k">Vergi sonrası net kâr</div><div class="v" style="color:${NK.vergiSonrasi>=0?"var(--ok)":"var(--bad)"}">${TL(NK.vergiSonrasi)}</div></div>
     <div class="tile"><div class="k">Önceki döneme göre</div><div class="v" style="color:${degisim==null?"inherit":degisim>=0?"var(--ok,#1f7a3a)":"var(--bad,#b3261e)"}">${degisim==null?"–":(degisim>=0?"+":"")+degisim.toFixed(1).replace(".",",")+"%"}</div><div class="muted" style="font-size:12px">Önceki: ${TL(onceki)}</div></div>
     <div class="tile"><div class="k">Ortalama fiş</div><div class="v">${TL(ortFis)}</div><div class="muted" style="font-size:12px">${fisSay} fiş</div></div>
     <div class="tile"><div class="k">Kâr marjı</div><div class="v">${ciro>0?marj.toFixed(1).replace(".",",")+"%":"–"}</div><div class="muted" style="font-size:12px">KDV hariç satışa göre</div></div>
@@ -1719,7 +1739,18 @@ V.raporlar=()=>{
   <div class="card" style="margin-bottom:16px"><h2>Günlük ciro <span class="legend"><span><i style="background:var(--accent)"></i>Servis</span><span><i style="background:var(--info)"></i>Perakende</span></span></h2>${grafik(gunler)}</div>
   <div class="grid2">
     <div class="card"><h2>Tahsilat dağılımı <span class="sub">${TL(tahT)}</span></h2>${tahL.length?tahL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><div class="bar-bg"><div class="bar" style="width:${(v/Math.max(1,tahT)*100).toFixed(1)}%"></div></div><span class="right">${TL(v)}</span></div>`).join(""):`<div class="empty">Bu aralıkta tahsilat yok.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Veresiye satışlar tahsilat sayılmaz; müşteri carisine borç yazılır.</p></div>
-    <div class="card"><h2>Gider dağılımı <span class="sub">${TL(giderTop)}</span></h2>${gkatL.length?gkatL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><div class="bar-bg"><div class="bar" style="width:${(v/Math.max(1,giderTop)*100).toFixed(1)}%"></div></div><span class="right">${TL(v)}</span></div>`).join(""):`<div class="empty">Bu aralıkta gider girilmemiş. <a href="#giderler">Giderler</a> sayfasından ekleyebilirsiniz.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Net kâr = programdaki satışların brüt kârı (KDV hariç, alış fiyatına göre) − girilen giderler. BizimHesap'ta doğrudan kesilen faturalar bu hesaba dahil değildir.</p></div>
+    <div class="card" id="net-kar-dokum"><h2>Net kâr hesabı</h2><div class="tw"><table><tbody>
+      <tr><td>Brüt kâr (servis + perakende, KDV hariç)</td><td class="n">${TL(NK.brut)}</td></tr>
+      <tr><td>− ${GIDER_SINIF_AD.isletme}</td><td class="n">${TL(NK.isletme)}</td></tr>
+      <tr><td>− ${GIDER_SINIF_AD.personel}</td><td class="n">${TL(NK.personel)}</td></tr>
+      <tr><td>− ${GIDER_SINIF_AD.finansman}</td><td class="n">${TL(NK.finansman)}</td></tr>
+      <tr><td><b>= Vergi öncesi net kâr</b></td><td class="n"><b>${TL(NK.vergiOncesi)}</b></td></tr>
+      <tr><td>− ${GIDER_SINIF_AD.vergi}</td><td class="n">${TL(NK.vergi)}</td></tr>
+      <tr><td><b>= Vergi sonrası net kâr</b></td><td class="n"><b>${TL(NK.vergiSonrasi)}</b></td></tr>
+      <tr><td class="muted">Kârdan düşülmez · ${GIDER_SINIF_AD.kdv}</td><td class="n muted">${TL(NK.kdv)}</td></tr>
+      <tr><td class="muted">Kârdan düşülmez · ${GIDER_SINIF_AD.yatirim}</td><td class="n muted">${TL(NK.yatirim)}</td></tr>
+    </tbody></table></div><p class="muted" style="font-size:12px;margin:6px 0 0">Personel maliyeti BizimHesap'taki Maaş/SGK giderlerinden gelir (ödendiği ay); Personel sayfasındaki kayıtlar ikinci kez düşülmez. KDV ödemesi kârdan düşülmez çünkü satış kârı zaten KDV hariçtir. Yatırım harcamaları ayrı gösterilir.</p></div>
+    <div class="card"><h2>Gider dağılımı <span class="sub">${TL(giderTop)}</span></h2>${gkatL.length?gkatL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}${giderSinif(k)!=="isletme"?` <span class="muted" style="font-size:11px">${esc(GIDER_SINIF_AD[giderSinif(k)])}</span>`:""}</span><div class="bar-bg"><div class="bar" style="width:${(v/Math.max(1,giderTop)*100).toFixed(1)}%"></div></div><span class="right">${TL(v)}</span></div>`).join(""):`<div class="empty">Bu aralıkta gider girilmemiş. <a href="#giderler">Giderler</a> sayfasından ekleyebilirsiniz.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Net kâr = programdaki satışların brüt kârı (KDV hariç, alış fiyatına göre) − girilen giderler. BizimHesap'ta doğrudan kesilen faturalar bu hesaba dahil değildir.</p></div>
     <div class="card"><h2>Depo bazında satış</h2>${depL.length?depL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)} <span class="muted">(${v.n})</span></span><div class="bar-bg"><div class="bar" style="width:${(v.c/depMax*100).toFixed(1)}%"></div></div><span class="right">${TL(v.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}</div>
     ${(()=>{ const P={}; for(const z of sa){ const k=z.satan||"Kayıt yok (eski satış)", h=hesap(z.kalemler,z.indirim); const x=P[k]=P[k]||{n:0,c:0,k:0}; x.n++; x.c+=h.genel; x.k+=h.kar; } const L=Object.entries(P).sort((a,b)=>b[1].c-a[1].c), mx=Math.max(1,...L.map(x=>x[1].c));
       return `<div class="card"><h2>Personel bazlı satış <span class="sub">perakende</span></h2>${L.length?L.map(([k,v])=>`<div class="bar-row"><span>${esc(k)} <span class="muted">(${v.n})</span></span><div class="bar-bg"><div class="bar" style="width:${(v.c/mx*100).toFixed(1)}%"></div></div><span class="right">${TL(v.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Satışı yapan kişi 17.12.2026'dan itibaren kaydedilir.</p></div>`; })()}
@@ -3603,7 +3634,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={netKarHesap,giderSinif,isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

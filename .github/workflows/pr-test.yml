@@ -153,6 +153,9 @@ jobs:
       - name: 029 satış tek işlemde (geri alma, negatif stok, tekrar, eşzamanlı kasa, sürüm, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/029-satis-islem.sh
+      - name: 030 bh görünüm yetkileri (yalnız SELECT, roller, görünümden yazma kapalı, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/030-bh-gorunum-yetki.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

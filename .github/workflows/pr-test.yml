@@ -162,6 +162,9 @@ jobs:
       - name: 032 iş emri tek işlemde (bir kez düşüm, durum geri, tekrar, çakışma ve stok adımında geri alma, yetki, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/032-is-emri-islem.sh
+      - name: 033 iş emri iptali (gerekçe zorunlu, ters stok hareketi, geçmiş, yetki, faturalı, silme engeli, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/033-is-emri-iptal.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

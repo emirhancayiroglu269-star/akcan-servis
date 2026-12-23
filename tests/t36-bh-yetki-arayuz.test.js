@@ -51,9 +51,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // İş emri formundan 'İptal' kaydı
   T.setF(Object.assign(JSON.parse(JSON.stringify(S.isemirleri.I1)), { durum: "İptal", dis: {} }), "is"); A.isKaydet(); await sleep(80);
   ok("   faturalaşmış iş emri formdan 'İptal' kaydedilemiyor", S.isemirleri.I1.durum === "Teslim Edildi" && stokAn() === st, toastMetni());
-  // BizimHesap'a gönderilmiş iş emri silinemiyor
-  T.setF(JSON.parse(JSON.stringify(S.isemirleri.I1)), "is"); A.isSil(); await sleep(80);
-  ok("   BizimHesap'a gönderilmiş iş emri silinemiyor", !!S.isemirleri.I1 && !onayVar() && stokAn() === st, toastMetni());
+  // İş emri silinmiyor (033: sil yerine gerekçeli iptal); faturalaşmış iş emri "İptal et" ile de iptal edilemiyor
+  T.setF(JSON.parse(JSON.stringify(S.isemirleri.I1)), "is"); A.isIptal(); await sleep(80);
+  ok("   faturalaşmış iş emri 'İptal et' ile iptal edilemiyor, gerekçe penceresi açılmıyor, kayıt duruyor", !!S.isemirleri.I1 && S.isemirleri.I1.durum === "Teslim Edildi" && !onayVar() && !d.getElementById("gerekce-ov") && stokAn() === st && typeof A.isSil === "undefined", toastMetni());
 
   // Faturalaşmış alış iptal edilemiyor
   S.alislar.A1 = { id: "A1", no: "ALS-1", tarih: 1, depo: "Sultanbeyli", kalemler: kalem, odemeler: [], iptal: false, bhAktarildi: true, bhGuid: "G4", bhFaturali: true };

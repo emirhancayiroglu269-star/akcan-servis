@@ -34,6 +34,7 @@ textarea{min-height:64px}
 .ozet{background:var(--accent-soft);border-radius:10px;padding:10px 12px;margin-top:12px;font-weight:600}
 .tamam{background:var(--ok-soft);color:var(--ok);border-radius:10px;padding:16px;font-weight:600}
 .hata{color:var(--bad);font-size:14px;margin-top:8px}
+.vin-durum{font-size:13px;margin-top:4px;font-weight:500}.vin-ok{color:var(--ok)}.vin-hata{color:var(--bad)}
 .gizli{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 </style>
 </head>
@@ -48,7 +49,37 @@ textarea{min-height:64px}
   const gunAd=g=>{ const d=new Date(g+"T12:00:00"); return {kisa:GA[d.getDay()],no:d.getDate(),ay:d.toLocaleDateString("tr-TR",{month:"short"}),uzun:d.toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long"})}; };
   const q=new URLSearchParams(location.search);
   let V=null, S={depo:q.get("sube")||"",gun:"",saat:"",is:"",ad:"",tel:"",plaka:"",detay:"",sasi:""}, HATA="";
-  const sasiNorm=v=>String(v||"").toLocaleUpperCase("tr-TR").replace(/[\s-]/g,"").replace(/İ/g,"I");
+  /* ---- Şase (VIN) format doğrulaması: supabase/functions/randevu/vin.ts ile birebir aynı (t70 testi denetler) ---- */
+  const VIN_UZUNLUK=17, VIN_TR_HARF="ÇĞİÖŞÜçğıöşü";
+  const vinBuyut=c=>{ const u=c.toUpperCase(); return Array.from(u).length===1?u:c; };
+  const vinNormalize=ham=>Array.from(String(ham==null?"":ham).replace(/\s+/g,"")).map(vinBuyut).join("");
+  function vinDogrula(ham){
+    const sonuc=o=>Object.assign({deger:"",gecerli:false,kod:"",mesaj:"",uzunluk:0,eksik:0,fazla:0,gecersiz:[]},o);
+    if(ham!==null&&ham!==undefined&&typeof ham!=="string") return sonuc({kod:"tur",mesaj:"Şase numarası metin olarak gönderilmeli."});
+    const harfler=Array.from(String(ham==null?"":ham).replace(/\s+/g,"")), deger=harfler.map(vinBuyut).join(""), uzunluk=harfler.length;
+    if(!uzunluk) return sonuc({kod:"bos",mesaj:"Şase numarasını yazın (17 karakter).",eksik:VIN_UZUNLUK});
+    const gecersiz=[];
+    for(const c of harfler){ const u=vinBuyut(c), tur=VIN_TR_HARF.includes(c)?"turkce":/^[IOQ]$/.test(u)?"ioq":/^[A-Z0-9]$/.test(u)?"":"ozel";
+      if(tur&&!gecersiz.some(g=>g.karakter===u&&g.tur===tur)) gecersiz.push({karakter:u,tur}); }
+    const eksik=Math.max(0,VIN_UZUNLUK-uzunluk), fazla=Math.max(0,uzunluk-VIN_UZUNLUK);
+    const liste=tur=>gecersiz.filter(g=>g.tur===tur).map(g=>g.karakter), tr=liste("turkce"), ioq=liste("ioq"), oz=liste("ozel"), parca=[];
+    if(tr.length) parca.push(`Türkçe karakter kullanılamaz: ${tr.join(", ")}`);
+    if(ioq.length) parca.push(`${ioq.join(", ")} harfi şase numarasında bulunmaz (${ioq.map(h=>h+" yerine "+(h==="I"?"1":"0")).join(", ")} olabilir)`);
+    if(oz.length) parca.push(`Özel karakter ve sembol kabul edilmez: ${oz.map(c=>"“"+c+"”").join(" ")}`);
+    if(eksik) parca.push(`${eksik} karakter eksik (${uzunluk}/17)`);
+    if(fazla) parca.push(`${fazla} karakter fazla (${uzunluk}/17)`);
+    if(parca.length) return sonuc({deger,kod:tr.length?"turkce":ioq.length?"ioq":oz.length?"ozel":eksik?"eksik":"fazla",mesaj:parca.join(" · "),uzunluk,eksik,fazla,gecersiz});
+    return sonuc({deger,gecerli:true,kod:"tamam",mesaj:"Şase numarası formatı geçerli (17/17).",uzunluk});
+  }
+  window.__vinDogrula=vinDogrula; // testler için
+  // Alanın altındaki anlık bilgi: boşken yönlendirme, geçerliyse yeşil, hatalıysa kırmızı
+  const vinDurumHTML=v=>{ if(!String(v||"").trim()) return `<span class="muted">17 karakter · ruhsatın (E) satırında yazar</span>`;
+    const d=vinDogrula(v); return d.gecerli?`<span class="vin-ok">✓ ${esc(d.mesaj)}</span>`:`<span class="vin-hata">✗ ${esc(d.mesaj)}</span>`; };
+  // Yazarken harfleri büyütür (imleç yerinde kalır); boşluklar gönderirken atılır
+  function sasiYaz(el){ const a=el.selectionStart, b=el.selectionEnd, u=Array.from(el.value).map(vinBuyut).join("");
+    if(u!==el.value){ el.value=u; try{ el.setSelectionRange(a,b); }catch(_e){} }
+    S.sasi=el.value; const d=document.getElementById("f-sasi-durum"); if(d) d.innerHTML=vinDurumHTML(el.value);
+    el.setAttribute("aria-invalid", String(!!el.value.trim()&&!vinDogrula(el.value).gecerli)); }
 
   async function yukle(depo){
     const r=await fetch(FN+(depo?"?depo="+encodeURIComponent(depo):""),{headers:{apikey:KEY}});
@@ -73,7 +104,7 @@ textarea{min-height:64px}
     <div class="card"><h2>${V.depolar.length>1?"4":"3"}. Bilgileriniz</h2>
       <label>İşlem türü<select id="f-is">${["",...V.hizmetler].map(h=>`<option value="${esc(h)}"${h===S.is?" selected":""}>${h?esc(h):"Seçin"}</option>`).join("")}</select></label>
       <label>Yapılacak iş / şikayet (detaylı) *<textarea id="f-detay" rows="4" placeholder="Örn. 2018 Ford Transit Custom, frenlerde ses var ve direksiyon titriyor; ayrıca periyodik bakım ve yağ değişimi yapılsın.">${esc(S.detay)}</textarea></label>
-      <label>Şase numarası (17 hane) *<input id="f-sasi" autocapitalize="characters" autocomplete="off" maxlength="21" placeholder="Ruhsatta (E) satırında yazar" value="${esc(S.sasi)}"></label>
+      <label>Şase numarası (17 hane) *<input id="f-sasi" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="f-sasi-durum" placeholder="Ruhsatta (E) satırında yazar" value="${esc(S.sasi)}"><div id="f-sasi-durum" class="vin-durum" aria-live="polite">${vinDurumHTML(S.sasi)}</div></label>
       <label>Adınız soyadınız<input id="f-ad" autocomplete="name" value="${esc(S.ad)}"></label>
       <label>Cep telefonu<input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="05xx xxx xx xx" value="${esc(S.tel)}"></label>
       <label>Plaka (isteğe bağlı)<input id="f-plaka" autocapitalize="characters" placeholder="34 ABC 123" value="${esc(S.plaka)}"></label>
@@ -88,18 +119,19 @@ textarea{min-height:64px}
     app.querySelectorAll("[data-saat]").forEach(b=>b.onclick=()=>{ oku(); S.saat=b.dataset.saat; HATA=""; ciz(); const o=document.getElementById("f-is"); if(o&&o.scrollIntoView) o.scrollIntoView({behavior:"smooth",block:"center"}); });
     const is=document.getElementById("f-is"); if(is) is.onchange=()=>{ S.is=is.value; };
     const gb=document.getElementById("gonder"); if(gb) gb.onclick=gonder;
+    const sa=document.getElementById("f-sasi"); if(sa) sa.oninput=()=>sasiYaz(sa);
   }
   async function gonder(){
     oku(); S.is=document.getElementById("f-is").value;
-    const sz=sasiNorm(S.sasi);
+    const vd=vinDogrula(S.sasi), sz=vd.deger;
     if(S.ad.trim().length<2){ HATA="Adınızı yazın."; ciz(); return; }
-    if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(sz)){ HATA=sz.length!==17?`Şase numarası 17 hane olmalı (şu an ${sz.length} hane). Ruhsatın (E) satırına bakın.`:"Şase numarasında I, O, Q harfleri bulunmaz; 0 ve 1 rakamlarını kontrol edin."; ciz(); const e=document.getElementById("f-sasi"); if(e) e.focus(); return; }
+    if(!vd.gecerli){ HATA="Şase numarası: "+vd.mesaj; ciz(); const e=document.getElementById("f-sasi"); if(e) e.focus(); return; }
     if(S.detay.trim().length<10){ HATA="Yapılacak işi ya da şikayeti biraz daha detaylı yazın."; ciz(); const e=document.getElementById("f-detay"); if(e) e.focus(); return; }
     const gb=document.getElementById("gonder"); gb.disabled=true; gb.textContent="Gönderiliyor…";
     try{
       const r=await fetch(FN,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify({depo:S.depo,gun:S.gun,saat:S.saat,is:S.is,ad:S.ad,tel:S.tel,plaka:S.plaka,detay:S.detay,sasi:sz,web:document.getElementById("f-web").value})});
       const j=await r.json();
-      if(!r.ok||j.hata){ HATA=j.hata||"Gönderilemedi."; if(j.dolu){ await yukle(S.depo); } ciz(); return; }
+      if(!r.ok||j.hata){ HATA=j.hata||"Gönderilemedi."; if(j.dolu){ await yukle(S.depo); } ciz(); if(j.alan){ const e=document.getElementById("f-"+j.alan); if(e) e.focus(); } return; }
       const f=V.firma;
       app.innerHTML=`<div class="card"><h1>${esc(f.ad||"")}</h1></div><div class="card"><div class="tamam">Talebiniz alındı.<br>${esc(S.depo)} · ${esc(gunAd(S.gun).uzun)} · saat ${esc(S.saat)}</div>
         <p>Randevunuz servisimiz tarafından onaylandığında size dönüş yapılacak.${f.tel?` Değişiklik için: <a href="tel:${esc(f.tel.replace(/\s/g,""))}">${esc(f.tel)}</a>`:""}</p></div>`;

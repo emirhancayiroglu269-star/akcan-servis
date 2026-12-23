@@ -1910,6 +1910,7 @@ function bhDurumHTML(r){
 }
 function bhDurumAna(r){
   if(r.bhUyari) return `<div class="banner bad" style="margin-bottom:12px"><b>BizimHesap uyarısı:</b> ${esc(r.bhUyari)}${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}${r.bhFaturali?`<div style="margin-top:6px">Faturalaşmış belge programdan yeniden gönderilemez; düzeltmeyi BizimHesap'ta yapın.</div>`:(r.bhBelirsiz||[]).length?"":YON()&&!r.bhYenidenGonder?`<div style="margin-top:8px"><button class="btn sm" data-act="bhYenidenGonder" data-id="${esc(r.id)}">BizimHesap'ta kontrol ettim, yeniden gönder</button></div>`:r.bhYenidenGonder?`<div style="margin-top:6px">Yeniden gönderim sırada…</div>`:""}</div>`;
+  if(r.durum==="İptal"&&r.iptalGerekce) return `<div class="banner" style="margin-bottom:12px;background:var(--gray-soft);color:var(--muted)"><b>İptal edildi</b>${r.iptalTarih?" · "+esc(tarihSaat(r.iptalTarih)):""}${r.iptalEden?" · "+esc(r.iptalEden):""}<div style="margin-top:4px">Gerekçe: ${esc(r.iptalGerekce)}</div>${r.bhAktarildi&&!r.bhGuid?`<div style="margin-top:4px">BizimHesap'taki kayıt da iptal edildi.</div>`:r.bhAktarildi===false?`<div style="margin-top:4px">İptal BizimHesap'a gönderiliyor…</div>`:""}</div>`;
   if(r.iptal||r.durum==="İptal") return r.bhAktarildi&&!r.bhGuid?`<div class="banner" style="margin-bottom:12px;background:var(--gray-soft);color:var(--muted)">BizimHesap'taki kayıt da iptal edildi.</div>`:r.bhAktarildi===false?`<div class="banner warn" style="margin-bottom:12px">İptal BizimHesap'a gönderiliyor…</div>`:"";
   if(r.bhHata) return `<div class="banner bad" style="margin-bottom:12px">BizimHesap'a gönderilemedi: ${esc(r.bhHata)}. Birkaç dakika içinde tekrar denenecek.</div>`;
   if(r.bhAktarildi&&r.bhGuid&&!r.bhFaturali) return `<div class="banner warn" style="margin-bottom:12px">BizimHesap'ta taslak sipariş olarak duruyor. Stoktan düşmesi için BizimHesap'ta faturalaştırın.${r.bhUrl?` <a href="${esc(r.bhUrl)}" target="_blank" rel="noopener">Belgeyi aç</a>`:""}</div>`;
@@ -2001,7 +2002,7 @@ function isFormHTML(){
   </div></div>
   </div>
   <div class="actions"><div class="l">
-    ${f.id?`<button class="btn" data-act="fisIndir">Fiş / teslim formu yazdır</button><button class="btn" data-act="kabulFormu">Araç kabul formu</button><button class="btn" data-act="etiketIndir">Barkod etiketi yazdır</button><span id="f-wa">${waLink(f.musteriTel,sablonDoldur(S.ayarlar.sablon,{musteri:f.musteriAd,plaka:plakaFmt(f.plaka),durum:f.durum,tutar:TL(h.genel),no:f.no}),"WhatsApp ile bildir")}</span><button class="btn danger sil-only" data-act="isSil">Sil</button>`:""}
+    ${f.id?`<button class="btn" data-act="fisIndir">Fiş / teslim formu yazdır</button><button class="btn" data-act="kabulFormu">Araç kabul formu</button><button class="btn" data-act="etiketIndir">Barkod etiketi yazdır</button><span id="f-wa">${waLink(f.musteriTel,sablonDoldur(S.ayarlar.sablon,{musteri:f.musteriAd,plaka:plakaFmt(f.plaka),durum:f.durum,tutar:TL(h.genel),no:f.no}),"WhatsApp ile bildir")}</span>${f.durum!=="İptal"?`<button class="btn danger iptal-only" data-act="isIptal">İptal et</button>`:""}`:""}
   </div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="isKaydet">Kaydet</button></div>`;
 }
 /* ---------- Alışlar ve tedarikçiler ---------- */
@@ -2382,6 +2383,7 @@ async function musteriCoz(ad,tel,mid){
   const id=uid(); await put("musteriler",id,{ad:ad||"İsimsiz müşteri",tel,eposta:"",adres:"",vergi:"",not:"",odemeler:[],devir:0,bhAktarildi:false,olusturma:Date.now()});
   return S.musteriler[id];
 }
+function iptalIsle(f,g){ f.durum="İptal"; f.iptalGerekce=g; f.iptalEden=(KULLANICI&&KULLANICI.eposta)||""; f.iptalTarih=Date.now(); }
 async function isKaydetVeri(f,hizli){
     paketBakimUygula(f);
     { const eski=f.id&&S.isemirleri[f.id]; const g=f.durumGecmis||(eski&&eski.durumGecmis)||[{d:"Beklemede",t:f.giris||Date.now()}].concat(eski&&eski.durum!=="Beklemede"?[{d:eski.durum,t:eski.guncelleme||Date.now()}]:[]);
@@ -2411,6 +2413,7 @@ async function isKaydetVeri(f,hizli){
 async function isKaydet(){
   const f=F;
   { const es=f.id&&S.isemirleri[f.id]; if((f.durum==="İptal")!==((es&&es.durum)==="İptal")){ if(!YON()){ toast("İptal için yönetici yetkisi gerekir"); return; } if(es&&es.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } } if(!plakaKey(f.plaka)){ toast("Plaka girin"); isSekmeSec("arac"); const el=$("#f-plaka"); if(el) el.focus(); return; }
+  { const es=f.id&&S.isemirleri[f.id]; if(f.durum==="İptal"&&(!es||es.durum!=="İptal")&&String(f.iptalGerekce||"").trim().length<3){ const g=await gerekceSor(`${f.no||"İş emri"} iptal edilecek. Stoktan düşülen parçalar depoya geri eklenir; kayıt silinmez, iptal olarak kalır.`); if(!g) return; iptalIsle(f,g); } }
   { const es=f.id&&S.isemirleri[f.id]; if(f.durum==="Tamamlandı"&&(!es||es.durum!=="Tamamlandı")&&!kkTam(f)){ const k=kkSay(f); if(!await onay(`Kalite kontrol tamamlanmadı (${k.ok}/${k.top}). İş emri yine de "Tamamlandı" yapılsın mı?`,"Yine de tamamla")) return; } }
   const btn=document.querySelector('[data-act="isKaydet"]'); if(btn){btn.disabled=true;btn.textContent="Kaydediliyor…";}
   try{ const kayit=await isKaydetVeri(f,false); toast(`${f.no} kaydedildi`); F=JSON.parse(JSON.stringify(kayit)); modalCiz(); render(); }
@@ -2424,9 +2427,9 @@ async function durumDegistir(id,durum){
   const f=JSON.parse(JSON.stringify(r)); f.dis=f.dis||{}; f.kalemler=f.kalemler||[]; f.tahsilatlar=f.tahsilatlar||[];
   const kalan=r2(hesap(f.kalemler,f.indirim).genel-odenen(f));
   if(durum==="Teslim Edildi"&&kalan>0&&!await onay(`${plakaFmt(f.plaka)} için ${TL(kalan)} tahsil edilmedi. Araç yine de teslim edildi olarak işaretlensin mi? (Kalan tutar müşteri carisine borç yazılır.)`,"Teslim et")){ render(); return; }
-  if(durum==="İptal"&&!await onay(`${f.no} iptal edilsin mi? Stoktan düşülen parçalar depoya geri eklenir.`,"İptal et")){ render(); return; }
+  if(durum==="İptal"){ const g=await gerekceSor(`${f.no} iptal edilecek. Stoktan düşülen parçalar depoya geri eklenir; kayıt silinmez, iptal olarak kalır.`); if(!g){ render(); return; } iptalIsle(f,g); }
   if(durum==="Tamamlandı"&&!kkTam(f)){ const k=kkSay(f); if(!await onay(`${plakaFmt(f.plaka)}: kalite kontrol tamamlanmadı (${k.ok}/${k.top}). Yine de "Tamamlandı" yapılsın mı?`,"Yine de tamamla")){ render(); return; } }
-  f.durum=durum;
+  if(durum!=="İptal") f.durum=durum;
   if(durum==="Tamamlandı"&&!f.teklifToken) f.teklifToken=tokenUret();
   try{ await isKaydetVeri(f,true); toast(`${plakaFmt(f.plaka)}: ${durum}`); render(); }catch(e){ toast(hataMesaj(e)); render(); return; }
   const tl=telKey(f.musteriTel);
@@ -2497,6 +2500,9 @@ function satisHTML(){ const s=F, h=hesap(s.kalemler,s.indirim), isk=(s.kalemler|
   <div class="actions"><div class="l"><button class="btn" data-act="fisIndir">Fiş yazdır</button>${s.iptal?"":`<button class="btn danger iptal-only" data-act="satisIptal">Satışı iptal et</button>`}</div><button class="btn" data-act="kapat">Kapat</button></div>`;
 }
 let onayCb=null;
+// İptal gerekçesi sorar (en az 3 karakter); vazgeçilirse null döner
+let gerekceCb=null;
+function gerekceSor(msg,btn){ return new Promise(res=>{ gerekceCb=res; $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="gerekce-ov" style="z-index:30"><div class="sheet narrow" role="dialog" aria-modal="true"><h2 style="font-size:22px;margin-bottom:8px">İptal gerekçesi</h2><p>${esc(msg)}</p><label class="f">Gerekçe (zorunlu)<textarea id="gerekce-metin" rows="3" maxlength="500" placeholder="Örn. müşteri vazgeçti, yanlış açılan kayıt, mükerrer iş emri…"></textarea></label><div id="gerekce-hata" class="muted" style="color:var(--bad);font-size:13px;min-height:18px"></div><div class="actions"><button class="btn" data-act="gerekceHayir">Vazgeç</button><button class="btn danger" data-act="gerekceEvet">${esc(btn||"İptal et")}</button></div></div></div>`); const t=$("#gerekce-metin"); if(t) t.focus(); }); }
 function onay(msg,btn){ return new Promise(res=>{ onayCb=res; $("#modal").insertAdjacentHTML("beforeend",`<div class="ov" id="onay-ov" style="z-index:30"><div class="sheet narrow" role="dialog" aria-modal="true"><h2 style="font-size:22px;margin-bottom:8px">Emin misiniz?</h2><p>${esc(msg)}</p><div class="actions"><button class="btn" data-act="onayHayir">Vazgeç</button><button class="btn pri" data-act="onayEvet">${esc(btn||"Evet")}</button></div></div></div>`); }); }
 function modalCiz(){
   if(!M){ $("#modal").innerHTML=""; document.body.style.overflow=""; return; }
@@ -2882,8 +2888,11 @@ const ACT={
   bakim:d=>{ const b=new Date(); b.setMonth(b.getMonth()+(+d.ay)); F.sonrakiBakimTarih=gunBasi(b.getTime()); const el=$("#f-sonrakiBakimTarih"); if(el) el.value=dInput(F.sonrakiBakimTarih); },
   bakimKm:d=>{ const k=num(F.km); if(!k){toast("Önce kilometreyi girin");return;} F.sonrakiBakimKm=String(k+(+d.km)); const el=$("#f-sonrakiBakimKm"); if(el) el.value=F.sonrakiBakimKm; },
   isKaydet:()=>isKaydet(),
-  isSil:async()=>{ { const x=S.isemirleri[F.id]; if(x&&x.bhGuid){ toast("BizimHesap'a gönderilmiş iş emri silinemez; durumunu İptal yapın."); return; } } if(!await onay(`${F.no} silinsin mi? Stoktan düşülen parçalar depoya geri eklenir.`,"Sil")) return;
-    try{ const r=S.isemirleri[F.id]; const stokUygula=r?stokEtkisiHazirla(JSON.parse(JSON.stringify(r)),"is",true):null; await del("isemirleri",F.id); if(stokUygula) await stokUygula(); toast("İş emri silindi"); kapat(); }catch(e){toast(hataMesaj(e));} },
+  isIptal:async()=>{ const r=S.isemirleri[F.id]; if(!r){ kapat(); return; }
+    if(r.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; }
+    const g=await gerekceSor(`${r.no} iptal edilecek. Stoktan düşülen parçalar depoya geri eklenir; kayıt silinmez, iptal olarak kalır.`); if(!g) return;
+    const f=JSON.parse(JSON.stringify(r)); f.dis=f.dis||{}; f.kalemler=f.kalemler||[]; f.tahsilatlar=f.tahsilatlar||[]; iptalIsle(f,g);
+    try{ await isKaydetVeri(f,true); toast(`${r.no} iptal edildi`); F=JSON.parse(JSON.stringify(S.isemirleri[r.id]||f)); modalCiz(); render(); }catch(e){ toast(hataMesaj(e)); } },
   fisIndir:()=>{ const tip=M==="satis"?"satis":"is", r=tip==="is"?(S.isemirleri[F.id]||F):F; yazdir(fisDoc(r,tip)); },
   disYansit:()=>{ const u=disUcret(F); if(!u){ toast("Önce dış servis faturasını yazın"); return; } const m=num(S.ayarlar.disServisKar), fiyat=r2(u*(1+m/100));
     const ad=`${(F.dis&&F.dis.firma)||"Dış servis"} – dış servis işçiliği`; let k=F.kalemler.find(x=>x.disServis);
@@ -2996,11 +3005,14 @@ const ACT={
   bhEsitle:async()=>{ if(!sb) return; const {error}=await sb.rpc("akcan_simdi_esitle"); toast(error?"Başlatılamadı: "+error.message:"Eşitleme başladı, bir dakika içinde güncellenir"); },
   cikis:async()=>{ if(sb) await sb.auth.signOut(); },
   onayEvet:()=>{ const o=$("#onay-ov"); if(o) o.remove(); if(onayCb){const c=onayCb;onayCb=null;c(true);} },
+  gerekceEvet:()=>{ const t=$("#gerekce-metin"), v=String(t&&t.value||"").trim(); if(v.length<3){ const h=$("#gerekce-hata"); if(h) h.textContent="Gerekçe en az 3 karakter olmalı."; if(t) t.focus(); return; }
+    const o=$("#gerekce-ov"); if(o) o.remove(); if(gerekceCb){ const c=gerekceCb; gerekceCb=null; c(v); } },
+  gerekceHayir:()=>{ const o=$("#gerekce-ov"); if(o) o.remove(); if(gerekceCb){ const c=gerekceCb; gerekceCb=null; c(null); } },
   onayHayir:()=>{ const o=$("#onay-ov"); if(o) o.remove(); if(onayCb){const c=onayCb;onayCb=null;c(false);} }
 };
 
-const ACT_IZIN={isSil:"sil",musSil:"sil",aracSil:"sil",stokSil:"sil",giderSil:"sil",randevuSil:"sil",paketSil:"sil",perSil:"sil",satisIptal:"iptal",alisIptal:"iptal",alisKaydet:"alislar",tedOdemeKaydet:"tedarikciler"};
-for(const k of ["bhYenidenGonder","bhBelirsizKarar","isSil","musSil","aracSil","stokSil","satisIptal","tahSil","giderSil","randevuSil","paketSil","perSil","yedekSimdi","yedekIndir","yedekListe","alisKaydet","alisIptal","tedOdemeKaydet","ayarKaydet","bhKaydet","kulEkle","kulCikar","izinAc","izinKaydet"]){ const f=ACT[k]; if(f) ACT[k]=(...a)=>(ACT_IZIN[k]?izinVar(ACT_IZIN[k]):YON())?f(...a):toast(ACT_IZIN[k]?"Bu işlem için yönetici yetkisi ya da izin gerekir":"Bu işlem için yönetici yetkisi gerekir"); }
+const ACT_IZIN={isIptal:"iptal",musSil:"sil",aracSil:"sil",stokSil:"sil",giderSil:"sil",randevuSil:"sil",paketSil:"sil",perSil:"sil",satisIptal:"iptal",alisIptal:"iptal",alisKaydet:"alislar",tedOdemeKaydet:"tedarikciler"};
+for(const k of ["bhYenidenGonder","bhBelirsizKarar","isIptal","musSil","aracSil","stokSil","satisIptal","tahSil","giderSil","randevuSil","paketSil","perSil","yedekSimdi","yedekIndir","yedekListe","alisKaydet","alisIptal","tedOdemeKaydet","ayarKaydet","bhKaydet","kulEkle","kulCikar","izinAc","izinKaydet"]){ const f=ACT[k]; if(f) ACT[k]=(...a)=>(ACT_IZIN[k]?izinVar(ACT_IZIN[k]):YON())?f(...a):toast(ACT_IZIN[k]?"Bu işlem için yönetici yetkisi ya da izin gerekir":"Bu işlem için yönetici yetkisi gerekir"); }
 document.addEventListener("click",e=>{ const a=e.target.closest&&e.target.closest("a[data-rhat]"); if(!a) return; const x=S.randevular[a.dataset.rhat]; if(x) put("randevular",x.id,Object.assign({},x,{hatirlatildi:Date.now()})).then(renderSoon).catch(()=>{}); },true);
 document.addEventListener("click",e=>{
   if(!e.target.closest(".gsearch")) genelKapat();

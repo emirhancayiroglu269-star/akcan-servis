@@ -427,6 +427,26 @@ async function tazele(col,id){
     if(data&&data.data){ sunucuKaydi(col,id,data.data); return data.data; } }catch(e){}
   return null;
 }
+// 029: satış, stok düşümü ve hareketler sunucuda tek işlemde (akcan_satis_kaydet). Bağlantı kopsa da aynı kimlikle
+// yeniden denenir (sunucu tekrarı kaydetmez). Fonksiyon yoksa (geri dönüş) ya da yerel modda 029 öncesi yol kullanılır.
+async function satisKaydet(s){
+  const eskiYol=async()=>{ const stokUygula=stokEtkisiHazirla(s,"satis"); await put("satislar",s.id,s).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula(); return {no:s.no,tekrar:false}; };
+  if(!sb||typeof sb.rpc!=="function") return eskiYol();
+  for(let i=0;;i++){
+    let data=null,error=null;
+    try{ ({data,error}=await sb.rpc("akcan_satis_kaydet",{p_satis:s})); }catch(e){ error=e; }
+    if(!error&&data&&data.satis){
+      sunucuKaydi("satislar",s.id,data.satis);
+      for(const x of data.stoklar||[]) if(x&&x.id&&x.data) sunucuKaydi("stok",x.id,x.data);
+      return {no:data.satis.no||s.no,tekrar:!!data.tekrar};
+    }
+    const m=String((error&&(error.message||error.details))||"");
+    if(error&&(error.code==="PGRST202"||/Could not find the function|akcan_satis_kaydet.*does not exist/i.test(m))) return eskiYol();
+    if(/AKCAN_|permission|policy|JWT/i.test(m)) throw error;
+    if(i<2){ await new Promise(r=>setTimeout(r,800*(i+1))); continue; } // ağ hatası: aynı kimlikle yeniden dene
+    throw error||new Error("Satış kaydedilemedi; bağlantıyı kontrol edip tekrar deneyin (aynı satış iki kez kaydedilmez).");
+  }
+}
 async function put(col,id,obj){
   obj=Object.assign({},obj,{id,guncelleme:Date.now()});
   const onceki=col==="ayarlar"?(id==="genel"?S.ayarlar:AY[id]):S[col][id];
@@ -2874,18 +2894,23 @@ const ACT={
       tah=L.map((o,j)=>({t:simdi+j,tutar:r2(num(o.tutar)),yontem:o.yontem,kasaId:(document.getElementById("so-k-"+UI.satisOdemeler.indexOf(o))||{}).value||o.kasaId||varsayilanKasa(UI.satisDepo,o.yontem)}));
       if(kalan>0.004) tah.push({t:simdi+L.length,tutar:kalan,yontem:"Veresiye",kasaId:""});
     } else tah=[{t:simdi,tutar:h.genel,yontem:yon,kasaId:yon==="Veresiye"?"":(($("#s-kasa")||{}).value||varsayilanKasa(UI.satisDepo,yon))}];
+    // 029: negatif stoğa izin yok (sunucu da aynı kuralı tek işlemde, güncel miktarla uygular)
     const eks=stokEksik();
-    if(eks.length&&!await onay(`${UI.satisDepo} deposunda yetersiz stok: ${eks.map(k=>k.ad).join(", ")}. Yine de satılsın mı?`,"Yine de sat")) return;
+    if(eks.length){ toast(`${UI.satisDepo} deposunda yetersiz stok: ${eks.map(k=>`${k.ad} (depoda ${num(((S.stok[k.stokId]||{}).miktar||{})[UI.satisDepo])}, istenen ${num(k.adet)})`).join(", ")}. Satış kaydedilmedi.`); return; }
     const oran=sepetIskOran(), sn=iskSinir(), asim=sn>0&&oran>sn&&!YON();
     if(asim&&!await onay(`İskonto sınırı aşıldı: ${yuzde(oran)} (sınır ${yuzde(sn)}). Satış kaydedilecek ve yöneticiye bildirilecek. Devam edilsin mi?`,"Kaydet")) return;
     const btn=document.querySelector('[data-act="satisTamamla"]'); if(btn) btn.disabled=true;
     try{ let m=null; if(musVar) m=await musteriCoz(UI.satisMusteri,"",null);
-      const s={id:uid(),no:yeniNo("satislar","STS"),tarih:simdi,depo:UI.satisDepo,musteriId:m?m.id:null,musteriAd:m?m.ad:"",kalemler:kal,indirim:num(UI.satisIndirim),
+      // Aynı sepetin yeniden denenmesi aynı satış kimliğini kullanır: sunucu ikinci kaydı ve ikinci stok düşümünü yapmaz
+      const imza=JSON.stringify([kal,tah.map(t=>[t.tutar,t.yontem,t.kasaId]),UI.satisDepo,m?m.id:null,num(UI.satisIndirim)]);
+      const deneme=UI.satisDeneme&&UI.satisDeneme.imza===imza?UI.satisDeneme:(UI.satisDeneme={imza,id:uid()});
+      const s={id:deneme.id,no:yeniNo("satislar","STS"),tarih:simdi,depo:UI.satisDepo,musteriId:m?m.id:null,musteriAd:m?m.ad:"",kalemler:kal,indirim:num(UI.satisIndirim),
         tahsilatlar:tah,iptal:false,stokEtkisi:{},bhAktarildi:false};
       const satan=(KULLANICI&&(KULLANICI.ad||KULLANICI.eposta))||""; if(satan) s.satan=satan;
       if(asim) s.iskontoAsim={oran,sinir:sn};
-      const stokUygula=stokEtkisiHazirla(s,"satis"); await put("satislar",s.id,s).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula();
-      UI.sepet=[]; UI.satisMusteri=""; UI.satisIndirim=0; UI.satisOdemeler=[]; render(); toast(`${s.no} tamamlandı: ${TL(h.genel)}`);
+      const kayit=await satisKaydet(s);
+      UI.satisDeneme=null; UI.sepet=[]; UI.satisMusteri=""; UI.satisIndirim=0; UI.satisOdemeler=[]; render();
+      toast(kayit.tekrar?`${kayit.no} zaten kaydedilmişti (tekrar kaydedilmedi)`:`${kayit.no} tamamlandı: ${TL(h.genel)}`);
     }catch(e){ toast(hataMesaj(e)); if(btn) btn.disabled=false; } },
   satisAc:d=>{ const s=S.satislar[d.id]; if(!s) return; F=JSON.parse(JSON.stringify(s)); M="satis"; modalCiz(); },
   satisIptal:async()=>{ { const x=S.satislar[F.id]; if(x&&x.bhFaturali){ toast("Faturalaşmış belge programdan iptal edilemez. İade/iptal işlemini BizimHesap'ta yapın."); return; } } if(!await onay(`${F.no} iptal edilsin mi? Ürünler depoya geri eklenir.`,"İptal et")) return;
@@ -3459,7 +3484,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

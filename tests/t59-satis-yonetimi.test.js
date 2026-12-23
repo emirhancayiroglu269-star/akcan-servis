@@ -55,9 +55,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   type("#si-0", "20"); await sleep(10);
   ok("iskonto sınırı uyarısı", /İskonto sınırı aşıldı/.test(d.querySelector("#s-tot").textContent));
   type("#s-yon", "Nakit", "change"); await sleep(20);
-  click('[data-act="satisTamamla"]'); await evet(); await evet();
+  // 029: negatif stoğa izin yok — "Yine de sat" seçeneği kaldırıldı, satış kaydedilmez
+  click('[data-act="satisTamamla"]'); await sleep(30);
+  ok("yetersiz stokta satış engellenir (negatif stok yok)", !Object.values(S.satislar).some((z) => z.id !== s1.id) && /yetersiz stok/i.test(d.body.textContent));
+  S.stok.P2.miktar.Sultanbeyli = 2; await sleep(10);
+  click('[data-act="satisTamamla"]'); await evet();
   const s2 = Object.values(S.satislar).find((z) => z.id !== s1.id);
-  ok("onaylardan sonra satış kaydedilir", !!s2);
+  ok("stok yeterli olunca, iskonto onayından sonra satış kaydedilir", !!s2);
   ok("iskonto aşımı satışa işlenir", s2 && s2.iskontoAsim && s2.iskontoAsim.oran === 20 && s2.iskontoAsim.sinir === 10, s2 && JSON.stringify(s2.iskontoAsim));
   ok("satışı yapan kaydedilir", s2 && s2.satan === "kasiyer@ornek.test", s2 && s2.satan);
 

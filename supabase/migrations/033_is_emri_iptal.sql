@@ -188,7 +188,10 @@ declare
 begin
   if new.col = 'isemirleri' and rol = 'authenticated'
      and coalesce(new.data->>'durum', '') = 'İptal'
-     and (tg_op = 'INSERT' or coalesce(old.data->>'durum', '') <> 'İptal')
+     and (case when tg_op = 'INSERT'
+               -- upsert: satır zaten varsa (ör. eski iptal kaydı yeniden kaydediliyor) geçiş yoktur
+               then not exists (select 1 from public.docs d where d.col = new.col and d.id = new.id and coalesce(d.data->>'durum', '') = 'İptal')
+               else coalesce(old.data->>'durum', '') <> 'İptal' end)
      and char_length(btrim(coalesce(new.data->>'iptalGerekce', ''))) < 3 then
     raise exception 'AKCAN_IPTAL_GEREKCE: İptal gerekçesi yazın (en az 3 karakter).' using errcode = '22023';
   end if;

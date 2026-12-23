@@ -70,6 +70,12 @@ P -c "update public.docs set data = jsonb_set(data,'{durum}','\"İşlemde\"') - 
 R=$(P -Atc "$(oturum $YON) update public.docs set data = data || '{\"durum\":\"İptal\",\"_istemci\":2}' || jsonb_build_object('_surum', surum) where col='isemirleri' and id='IE0001';" 2>&1 | grep -o 'AKCAN_[A-Z_]*' | head -1 || true)
 ok "7. doğrudan kayıtla (fonksiyonu atlayarak) gerekçesiz iptal de reddedildi" "$R" "AKCAN_IPTAL_GEREKCE"
 
+P -c "insert into public.docs(col,id,data) values ('isemirleri','IE-ESKI-IPTAL','{\"no\":\"SRV-E\",\"durum\":\"İptal\",\"kalemler\":[]}')" >/dev/null
+R=$(P -Atc "$(oturum $YON) insert into public.docs(col,id,data) select col, id, data || '{\"musteriAd\":\"Yeni ad\",\"_istemci\":2}' from public.docs where col='isemirleri' and id='IE-ESKI-IPTAL' on conflict (col,id) do update set data=excluded.data;" 2>&1 | grep -o 'AKCAN_[A-Z_]*' | head -1 || true)
+ok "   gerekçesi olmayan eski iptal kaydı (iptal geçişi yok) programdan yeniden kaydedilebiliyor" "$R|$(d "data->>'musteriAd'" isemirleri IE-ESKI-IPTAL)" "|Yeni ad"
+R=$(P -Atc "$(oturum $YON) insert into public.docs(col,id,data) values ('isemirleri','IE-YENI-IPTAL','{\"no\":\"SRV-Y\",\"durum\":\"İptal\",\"kalemler\":[],\"_istemci\":2}');" 2>&1 | grep -o 'AKCAN_[A-Z_]*' | head -1 || true)
+ok "   doğrudan İptal durumunda yeni kayıt gerekçesiz eklenemez" "$R" "AKCAN_IPTAL_GEREKCE"
+
 ok "8. yönetici iş emrini silemez" "$(sil $YON isemirleri IE0001)" "AKCAN_SILME"
 ok "   satış silinemez" "$(sil $YON satislar SAT-X)" "AKCAN_SILME"
 ok "   alış silinemez" "$(sil $YON alislar ALS-X)" "AKCAN_SILME"

@@ -447,6 +447,37 @@ async function satisKaydet(s){
     throw error||new Error("Satış kaydedilemedi; bağlantıyı kontrol edip tekrar deneyin (aynı satış iki kez kaydedilmez).");
   }
 }
+// 032: iş emri, stok düşümü ve stok hareketleri sunucuda tek işlemde (akcan_is_emri_kaydet). Stok etkisi sunucuda
+// iş emrinin kayıtlı hâlinden hesaplanır (bir kez düşer). Bağlantı koparsa aynı _islem kimliğiyle yeniden denenir (iki kez
+// yazılmaz). Fonksiyon yoksa (geri dönüş) ya da yerel modda eski yol: önce iş emri, sonra stok kartları.
+async function isEmriKaydet(obj,stokUygula){
+  const id=obj.id, eskiYol=async()=>{ await put("isemirleri",id,obj).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula(); return S.isemirleri[id]||obj; };
+  if(!sb||typeof sb.rpc!=="function") return eskiYol();
+  obj=bhKoru("isemirleri",id,Object.assign({},obj,{id,guncelleme:Date.now()}));
+  const onceki=S.isemirleri[id], anahtar="isemirleri|"+id, gonder=Object.assign({},obj,{_istemci:ISTEMCI,_islem:uid()});
+  if(gonder._surum===undefined&&onceki&&onceki._surum!==undefined) gonder._surum=onceki._surum;
+  if(CAKISMA_ONAY[anahtar]!==undefined){ gonder._surum=CAKISMA_ONAY[anahtar]; delete CAKISMA_ONAY[anahtar]; }
+  S.isemirleri[id]=obj;
+  const geriAl=()=>{ stokUygula.geri(); if(onceki!==undefined) S.isemirleri[id]=onceki; else delete S.isemirleri[id]; };
+  for(let i=0;;i++){
+    let data=null,error=null;
+    try{ ({data,error}=await sb.rpc("akcan_is_emri_kaydet",{p_is:gonder})); }catch(e){ error=e; }
+    if(!error&&data&&data.is){
+      sunucuKaydi("isemirleri",id,data.is);
+      for(const x of data.stoklar||[]) if(x&&x.id&&x.data) sunucuKaydi("stok",x.id,x.data);
+      try{ const kl=kurtarmaListe(); if(kl.some(x=>x.col==="isemirleri"&&x.id===id)) localStorage.setItem(KURTARMA_KEY,JSON.stringify(kl.filter(x=>!(x.col==="isemirleri"&&x.id===id)))); }catch(e){}
+      if((data.eksi||[]).length) setTimeout(()=>toast("Stok eksiye düştü: "+data.eksi.map(x=>`${x.ad||x.id} (${x.depo}: ${x.miktar})`).join(", ")),1200);
+      return S.isemirleri[id]||data.is;
+    }
+    const m=String((error&&(error.message||error.details))||"");
+    if(error&&(error.code==="PGRST202"||/Could not find the function|akcan_is_emri_kaydet.*does not exist/i.test(m))){ if(onceki!==undefined) S.isemirleri[id]=onceki; return eskiYol(); }
+    if(cakismaMi(error)){ geriAl(); const g=await tazele("isemirleri",id); if(g&&g._surum!==undefined) CAKISMA_ONAY[anahtar]=g._surum; kurtarmaSakla("isemirleri",id,obj,"başka cihazla çakışma"); throw error; }
+    if(eskiSurumMu(error)){ geriAl(); kurtarmaSakla("isemirleri",id,obj); surumUyari(true); throw error; }
+    if(/AKCAN_|permission|policy|JWT/i.test(m)){ geriAl(); throw error; }
+    if(i<2){ await new Promise(r=>setTimeout(r,800*(i+1))); continue; } // ağ hatası: aynı _islem ile yeniden dene (sunucu tekrarı yazmaz)
+    geriAl(); throw error||new Error("İş emri kaydedilemedi; bağlantıyı kontrol edip tekrar deneyin (iki kez kaydedilmez).");
+  }
+}
 async function put(col,id,obj){
   obj=Object.assign({},obj,{id,guncelleme:Date.now()});
   const onceki=col==="ayarlar"?(id==="genel"?S.ayarlar:AY[id]):S[col][id];
@@ -2373,7 +2404,7 @@ async function isKaydetVeri(f,hizli){
     f.indirim=num(f.indirim); f.kalemler=f.kalemler.map(k=>Object.assign({},k,{adet:num(k.adet),fiyat:num(k.fiyat),kdv:num(k.kdv)}));
     const stokUygula=stokEtkisiHazirla(f,"is");
     if(f.bhAktarildi){ f.bhAktarildi=false; f.bhDegisti=true; } else if(f.bhAktarildi===undefined) f.bhAktarildi=false;
-    const kayit=JSON.parse(JSON.stringify(f)); await put("isemirleri",f.id,kayit).catch(e=>{ stokUygula.geri(); throw e; }); await stokUygula();
+    const kayit=await isEmriKaydet(JSON.parse(JSON.stringify(f)),stokUygula);
     if(f.randevuId&&S.randevular[f.randevuId]&&!S.randevular[f.randevuId].isEmriId) await put("randevular",f.randevuId,Object.assign({},S.randevular[f.randevuId],{isEmriId:f.id,durum:"Geldi"}));
     return kayit;
 }
@@ -3560,7 +3591,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

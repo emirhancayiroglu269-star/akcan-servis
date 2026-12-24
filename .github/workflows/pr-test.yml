@@ -171,6 +171,9 @@ jobs:
       - name: 035 işlem geçmişi (kullanıcı yazımları, sunucu önemli olaylar, program bildirimleri, yalnız yönetici, değiştirilemez, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/035-denetim.sh
+      - name: 036 rapor veri kaynağı (BizimHesap satış özeti, kalemsiz belgeler ayrı, programdan gönderilenler, ürün kârı aynı, yalnız yönetici, veri değişmez, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/036-rapor-kaynak.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

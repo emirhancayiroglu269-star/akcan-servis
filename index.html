@@ -1284,12 +1284,12 @@ function bhKalemV(){
   const ust=`${bhAralikCip()}<div class="toolbar"><input id="q-bhkalem" class="search" data-q="bhkalem" placeholder="Parça ara" value="${esc(UI.q.bhkalem||"")}"><button class="btn" data-act="bhvYenile">Yenile</button></div>`;
   if(d.bekle) return ust+bhvBekle; if(d.hata) return ust+bhvHata(d.hata);
   const q=low(UI.q.bhkalem||"").trim(), rs=q?d.veri.filter(r=>low(r.urun).includes(q)):d.veri;
-  const ciro=rs.reduce((t,r)=>t+num(r.satis_net),0), bilinen=rs.filter(r=>r.tahmini_kar!=null), kar=bilinen.reduce((t,r)=>t+num(r.tahmini_kar),0), bCiro=bilinen.reduce((t,r)=>t+num(r.satis_net),0);
+  const ciro=rs.reduce((t,r)=>t+num(r.satis_net),0), bilinen=rs.filter(r=>r.tahmini_kar!=null), kar=bilinen.reduce((t,r)=>t+num(r.tahmini_kar),0), bCiro=bilinen.reduce((t,r)=>t+num(r.bilinen_net!=null?r.bilinen_net:r.satis_net),0);
   return ust+`<div class="tiles"><div class="tile hl"><div class="k">Satış (KDV hariç, ${rs.length} kalem türü)</div><div class="v">${TL(ciro)}</div></div>
     <div class="tile"><div class="k">Tahmini kâr (alış fiyatı bilinenler)</div><div class="v">${TL(kar)}</div></div>
     <div class="tile"><div class="k">Kâr oranı</div><div class="v">${bCiro?"%"+(kar/bCiro*100).toFixed(1).replace(".",","):"-"}</div></div></div>
   <div class="card"><div class="tw"><table><thead><tr><th>Parça / hizmet</th><th class="n">Adet</th><th class="n">Satış</th><th class="n">Ort. satış</th><th class="n">Ort. alış</th><th class="n">Tahmini kâr</th></tr></thead><tbody>${rs.slice(0,400).map(r=>`<tr><td>${esc(r.urun||"")}</td><td class="n">${num(r.miktar)}</td><td class="n">${TL(r.satis_net)}</td><td class="n">${TL(r.ort_satis)}</td><td class="n">${r.ort_alis!=null?TL(r.ort_alis):`<span class="muted">alışı yok</span>`}</td><td class="n ${num(r.tahmini_kar)<0?"late":""}">${r.tahmini_kar!=null?TL(r.tahmini_kar):""}</td></tr>`).join("")||`<tr><td colspan="6" class="muted">Bu aralıkta satış kalemi yok.</td></tr>`}</tbody></table></div></div>
-  <p class="muted" style="font-size:12px;margin:8px 0 0">BizimHesap'ta kesilen satış faturalarının kalemleri (programdan gidenler dahil; iptaller hariç). Ortalama alış fiyatı tüm BizimHesap alış faturalarından, adet ağırlıklı hesaplanır; işçilik gibi alışı olmayan kalemlerde kâr gösterilmez.</p>${bhNot}`;
+  <p class="muted" style="font-size:12px;margin:8px 0 0">BizimHesap'ta kesilen satış faturalarının kalemleri (programdan gidenler dahil; iptaller hariç). Her satış kalemi kendi tarihine göre maliyetlenir: satıştan önceki 12 ayın alışlarının adet ağırlıklı ortalaması (satıştan sonraki alışlar kullanılmaz); bu sürede alış yoksa BizimHesap alış fiyatı. İşçilik gibi maliyeti bilinmeyen kalemlerde kâr gösterilmez.</p>${bhNot}`;
 }
 
 V.bhhareket=()=>{

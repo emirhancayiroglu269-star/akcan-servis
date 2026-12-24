@@ -165,6 +165,9 @@ jobs:
       - name: 033 iş emri iptali (gerekçe zorunlu, ters stok hareketi, geçmiş, yetki, faturalı, silme engeli, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/033-is-emri-iptal.sh
+      - name: 034 ağırlıklı ortalama maliyet (12 ay, sonraki alışlar hariç, fiş anlık görüntüsü, eski fişler sabit, BizimHesap ürün kârı, geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/034-agirlikli-maliyet.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

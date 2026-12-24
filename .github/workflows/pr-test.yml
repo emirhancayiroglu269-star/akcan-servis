@@ -177,6 +177,9 @@ jobs:
       - name: 037 cihaz bildirimi (kendi adına, geçersiz/anon/oturumsuz red, tekrar sınırı, en düşük sürüm, yalnız yönetici görür, kayıt değişmez, geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/037-cihaz-bildirim.sh
+      - name: 038 işlem geçmişi senkron gürültüsü (rutin senkron kaydedilmez; hata, düzelme, kullanıcı, diğer ayarlar ve belge/stok denetimleri aynen; eski kayıtlar değişmez; geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/038-denetim-senkron.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:

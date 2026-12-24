@@ -238,7 +238,7 @@ const DEF_AYAR={disServisKar:"20",kkMaddeler:"Yağ ve sıvı sızıntısı yok, 
   bakimSablon:"Sayın {musteri}, {plaka} plakalı aracınızın periyodik bakım zamanı yaklaştı ({tarih}). Randevu için bize ulaşabilirsiniz. {firma} {tel}",
   sartlar:"Aracınız teslim alındığı andaki durumuyla kayda geçmiştir. Teslim tarihinden itibaren 30 gün içinde alınmayan araçlardan firmamız sorumlu değildir. Değişen parçalar talep edilmezse imha edilir."};
 const COLS=["musteriler","araclar","isemirleri","stok","satislar","giderler","kasakapanis","randevular","alislar","tedarikciler","paketler","personel"];
-const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"],["satis","Hızlı Satış"],["bhhareket","BizimHesap"],["kasa","Kasa"],["giderler","Giderler"],["personel","Personel"],["alislar","Alışlar"],["tedarikciler","Tedarikçiler"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok"],["raporlar","Raporlar"],["ayarlar","Ayarlar"]];
+const NAV=[["panel","Panel"],["isemirleri","İş Emirleri"],["randevu","Randevu"],["satis","Hızlı Satış"],["bhhareket","BizimHesap"],["kasa","Kasa"],["giderler","Giderler"],["personel","Personel"],["alislar","Alışlar"],["tedarikciler","Tedarikçiler"],["araclar","Araçlar"],["musteriler","Müşteriler"],["stok","Stok"],["raporlar","Raporlar"],["gecmis","İşlem geçmişi"],["ayarlar","Ayarlar"]];
 
 /* ---------- durum ---------- */
 const S={musteriler:{},araclar:{},isemirleri:{},stok:{},satislar:{},giderler:{},kasakapanis:{},randevular:{},alislar:{},tedarikciler:{},paketler:{},personel:{},bhhareket:{},maliyet:{},ayarlar:Object.assign({},DEF_AYAR)};
@@ -377,7 +377,25 @@ const onek=()=>(String(S.ayarlar.onek||"SRV").replace(/[^A-Za-z0-9]/g,"").toUppe
 const LS_KEY="akcan-oto-servis-yerel";
 function yerelYukle(){ try{ const o=JSON.parse(localStorage.getItem(LS_KEY)||"{}"); for(const c of COLS) S[c]=o[c]||{}; S.ayarlar=Object.assign({},DEF_AYAR,o.ayarlar||{}); }catch(e){} }
 function yerelKaydet(){ try{ localStorage.setItem(LS_KEY,JSON.stringify(S)); }catch(e){} }
+/* 035 merkezi işlem geçmişi: programın gördüğü, veritabanında iz bırakmayan olaylar (geri alınan başarısız işlemler, program
+   hataları, kullanıcı müdahaleleri) sunucuya bildirilir. Kişi ve rol sunucuda JWT'den alınır. Aynı olay 60 sn'de bir, oturumda en çok 40. */
+const DENETIM={gonderilen:0,son:{}};
+function denetimBildir(tur,seviye,o){
+  try{
+    if(mod!=="bulut"||!sb||typeof sb.rpc!=="function"||DENETIM.gonderilen>=40) return;
+    o=o||{}; const anahtar=tur+"|"+(o.mesaj||"")+"|"+(o.belge||""), simdi=Date.now();
+    if(DENETIM.son[anahtar]&&simdi-DENETIM.son[anahtar]<60000) return; DENETIM.son[anahtar]=simdi; DENETIM.gonderilen++;
+    const ayr=Object.assign({sayfa:String(location.hash||"").slice(0,40),pencere:M||"",istemci:ISTEMCI},o.ayrinti||{});
+    Promise.resolve(sb.rpc("akcan_denetim_ekle",{p:{tur,seviye,col:o.col||null,belge:o.belge||null,belge_no:o.belge_no||null,islem:o.islem||null,mesaj:String(o.mesaj||"").slice(0,500),ayrinti:ayr}})).catch(()=>{});
+  }catch(_e){}
+}
+try{ window.addEventListener("error",ev=>denetimBildir("hata","hata",{islem:"program_hatasi",mesaj:String((ev&&ev.message)||"Program hatası"),ayrinti:{kaynak:String((ev&&ev.filename)||"").slice(-60),satir:ev&&ev.lineno}}));
+  window.addEventListener("unhandledrejection",ev=>{ const r=ev&&ev.reason; denetimBildir(hataTuru(r),"hata",{islem:"yakalanmamis_hata",mesaj:String((r&&(r.message||r.code))||r||"Bilinmeyen hata")}); }); }catch(_e){}
+function hataTuru(e){ const m=String((e&&(e.message||e.details))||e||"");
+  return /AKCAN_CAKISMA/.test(m)?"cakisma":/AKCAN_ESKI_SURUM/.test(m)?"surum":/AKCAN_STOK|stok/i.test(m)&&/AKCAN_/.test(m)?"stok":/AKCAN_YETKI|AKCAN_SILME|permission|policy|JWT/i.test(m)?"yetki":"hata"; }
 function hataMesaj(e){
+  try{ if(e&&(e.message||e.code)){ const t=hataTuru(e), f=(typeof F==="object"&&F)||{};
+    denetimBildir(t,t==="hata"?"hata":"uyari",{col:{is:"isemirleri",satis:"satislar",alis:"alislar"}[M]||null,belge:f.id||null,belge_no:f.no||null,islem:"kayit",mesaj:String(e.message||e.code).slice(0,500),ayrinti:{kod:e.code||null}}); } }catch(_e){}
   const c=e&&e.code;
   if(/AKCAN_CAKISMA/.test((e&&e.message)||"")) return "Bu kayıt siz düzenlerken başka bir cihazda değiştirildi; değişikliğiniz kaydedilmedi. Ekrandaki bilgileriniz duruyor. Kontrol edip Kaydet'e yeniden basarsanız sizin hâliniz kaydedilir (diğer cihazın değişikliğinin üzerine yazılır); vazgeçerseniz pencereyi kapatıp kaydı yeniden açın.";
   if(/AKCAN_ESKI_SURUM/.test((e&&e.message)||"")) return "Programın yeni sürümü yayında; bu değişiklik kaydedilmedi ama bu cihazda saklandı. Üstteki Yenile düğmesine basın, açılınca saklanan değişikliği görebilirsiniz.";
@@ -456,7 +474,7 @@ async function isEmriKaydet(obj,stokUygula){
   obj=bhKoru("isemirleri",id,Object.assign({},obj,{id,guncelleme:Date.now()}));
   const onceki=S.isemirleri[id], anahtar="isemirleri|"+id, gonder=Object.assign({},obj,{_istemci:ISTEMCI,_islem:uid()});
   if(gonder._surum===undefined&&onceki&&onceki._surum!==undefined) gonder._surum=onceki._surum;
-  if(CAKISMA_ONAY[anahtar]!==undefined){ gonder._surum=CAKISMA_ONAY[anahtar]; delete CAKISMA_ONAY[anahtar]; }
+  if(CAKISMA_ONAY[anahtar]!==undefined){ gonder._surum=CAKISMA_ONAY[anahtar]; delete CAKISMA_ONAY[anahtar]; denetimBildir("mudahale","uyari",{col:"isemirleri",belge:id,belge_no:obj.no,islem:"cakisma_sonrasi_kayit",mesaj:"Başka cihazdaki değişiklik uyarısından sonra yeniden kaydedildi"}); }
   S.isemirleri[id]=obj;
   const geriAl=()=>{ stokUygula.geri(); if(onceki!==undefined) S.isemirleri[id]=onceki; else delete S.isemirleri[id]; };
   for(let i=0;;i++){
@@ -487,7 +505,7 @@ async function put(col,id,obj){
     const anahtar=col+"|"+id, gonder=Object.assign({},obj,{_istemci:ISTEMCI});
     // Formdan sıfırdan kurulan nesnelerde sürüm yoksa önbellekteki sürüm kullanılır (önbellek gerçek zamanlı güncel tutulur)
     if(gonder._surum===undefined&&onceki&&onceki._surum!==undefined) gonder._surum=onceki._surum;
-    if(CAKISMA_ONAY[anahtar]!==undefined){ gonder._surum=CAKISMA_ONAY[anahtar]; delete CAKISMA_ONAY[anahtar]; }
+    if(CAKISMA_ONAY[anahtar]!==undefined){ gonder._surum=CAKISMA_ONAY[anahtar]; delete CAKISMA_ONAY[anahtar]; if(col!=="stok") denetimBildir("mudahale","uyari",{col,belge:id,belge_no:obj&&obj.no,islem:"cakisma_sonrasi_kayit",mesaj:"Başka cihazdaki değişiklik uyarısından sonra yeniden kaydedildi"}); }
     for(let i=0;;i++){
       const q=sb.from("docs").upsert({col,id,data:gonder});
       const {data,error}=await (q&&typeof q.select==="function"?q.select("data"):q)||{};
@@ -1871,6 +1889,47 @@ function bhAyarHTML(){
   <p class="muted" style="font-size:13px">Perakende satışlar: ${esc(B.perakendeAd||"Perakende Müşteri")}${B.perakendeId?"":" (BizimHesap'ta bulunamadı)"}. Programdaki satışlar BizimHesap'a taslak sipariş olarak gider.</p>
   <div class="toolbar"><button class="btn" data-act="bhKaydet">Bağlantı ayarlarını kaydet</button><button class="btn" data-act="bhEsitle">Şimdi eşitle</button><button class="btn" data-act="cikis">Çıkış yap</button></div></div>`;
 }
+/* ---------- İşlem geçmişi (035, yalnız yönetici) ---------- */
+const GECMIS={};
+const GECMIS_TUR=[["","Tümü"],["hata","Program hatası"],["stok","Stok"],["cakisma","Çakışma"],["surum","Eski sürüm"],["yetki","Yetki"],["entegrasyon","BizimHesap"],["mudahale","Müdahale"],["iptal","İptal"],["silme","Silme"],["durum","Durum"],["kayit","Kayıt"]];
+const GECMIS_TUR_AD=Object.fromEntries(GECMIS_TUR);
+const GECMIS_ARALIK=[["1","24 saat"],["7","7 gün"],["30","30 gün"],["90","90 gün"]];
+const GECMIS_COL={isemirleri:"İş emri",satislar:"Satış",alislar:"Alış",stok:"Stok",musteriler:"Müşteri",araclar:"Araç",tedarikciler:"Tedarikçi",giderler:"Gider",kasakapanis:"Kasa",randevular:"Randevu",personel:"Personel",ayarlar:"Ayarlar",paketler:"Paket",bhhareket:"BizimHesap"};
+function gecmisYukle(an,arg){ GECMIS[an]={yukleniyor:true};
+  const bitti=()=>{ if(an.startsWith("belge|")){ if(M&&UI.belgeGecmis&&an==="belge|"+UI.belgeGecmis) modalCiz(); } else guvenliRender(); };
+  Promise.resolve(sb.rpc("akcan_denetim_liste",arg)).then(({data,error})=>{ GECMIS[an]=error?{hata:hataMesajSade(error)}:{veri:data||[],zaman:Date.now()}; bitti(); })
+    .catch(e=>{ GECMIS[an]={hata:hataMesajSade(e)}; bitti(); }); }
+const hataMesajSade=e=>{ const m=String((e&&e.message)||e||""); const a=m.match(/AKCAN_[A-Z_]+:\s*(.*)$/); return a?a[1]:m||"bağlantı hatası"; };
+function gecmisVeri(an,arg){ if(!sb||typeof sb.rpc!=="function") return {hata:"yalnız bulut modunda görünür"}; const c=GECMIS[an]; if(!c){ gecmisYukle(an,arg); return {bekle:true}; } return c.yukleniyor?{bekle:true}:c; }
+function gecmisSatirHTML(x,belgeGoster){ const sv=x.seviye==="hata"?"var(--bad)":x.seviye==="uyari"?"#b26a00":"var(--muted)";
+  const ay=x.ayrinti||{}, ek=[ay.alanlar&&ay.alanlar.length?"Alanlar: "+ay.alanlar.join(", "):"",ay.stok_fark?"Stok farkı: "+Object.entries(ay.stok_fark).map(([d,v])=>d+" "+(v>0?"+":"")+NF.format(v)).join(", "):"",ay.kod?"Kod: "+ay.kod:""].filter(Boolean).join(" · ");
+  return `<div class="row"><div class="lead" style="min-width:92px;font-size:12px">${esc(tarihSaat(Date.parse(x.zaman)))}</div><div class="main">
+    <div class="t1"><span style="color:${sv};font-weight:600">${esc(GECMIS_TUR_AD[x.tur]||x.tur)}</span>${belgeGoster&&x.col?` · ${esc(GECMIS_COL[x.col]||x.col)}${x.belge_no?" "+esc(x.belge_no):""}`:""}${x.mesaj?` — ${esc(x.mesaj)}`:""}</div>
+    <div class="t2">${esc(x.eposta||(x.rol==="sunucu"?"Sunucu":"-"))}${x.rol&&x.rol!=="sunucu"?" · "+esc(ROL_AD[x.rol]||x.rol):""} · ${x.kaynak==="program"?"programdan bildirildi":"veritabanı"}${x.islem?" · "+esc(x.islem):""}${ek?"<br>"+esc(ek):""}</div></div></div>`; }
+V.gecmis=()=>{
+  if(!YON()) return `<div class="card"><div class="empty">İşlem geçmişini yalnız yönetici görebilir.</div></div>`;
+  const G=UI.gecmis||(UI.gecmis={aralik:"7",tur:"",seviye:""}), gun=+G.aralik||7;
+  const an=`liste|${G.aralik}|${G.tur}|${G.seviye}`, d=gecmisVeri(an,{p_bas:new Date(Date.now()-gun*86400000).toISOString(),p_tur:G.tur||null,p_seviye:G.seviye||null,p_limit:500});
+  const ust=`<div class="toolbar chips">${GECMIS_ARALIK.map(([k,t])=>`<button class="chip ${G.aralik===k?"on":""}" data-act="gecmisSec" data-k="aralik" data-v="${k}">${t}</button>`).join("")}</div>
+  <div class="toolbar"><select data-gecmis="tur" style="width:auto">${GECMIS_TUR.map(([k,t])=>`<option value="${k}" ${G.tur===k?"selected":""}>${t}</option>`).join("")}</select>
+  <select data-gecmis="seviye" style="width:auto">${[["","Tüm seviyeler"],["hata","Hata"],["uyari","Uyarı"],["bilgi","Bilgi"]].map(([k,t])=>`<option value="${k}" ${G.seviye===k?"selected":""}>${t}</option>`).join("")}</select>
+  <input class="search" data-q="gecmis" placeholder="Belge no, kişi, mesaj" value="${esc(UI.q.gecmis||"")}"><button class="btn" data-act="gecmisYenile">Yenile</button></div>`;
+  if(d.bekle) return ust+`<div class="card"><div class="empty">Yükleniyor…</div></div>`; if(d.hata) return ust+`<div class="banner bad">İşlem geçmişi alınamadı: ${esc(d.hata)}</div>`;
+  const q=low(UI.q.gecmis||"").trim(), rs=q?d.veri.filter(x=>low([x.belge_no,x.eposta,x.mesaj,x.col,x.belge].join(" ")).includes(q)):d.veri;
+  const say=f=>rs.filter(f).length;
+  return ust+`<div class="tiles"><div class="tile ${say(x=>x.seviye==="hata")?"hl":""}"><div class="k">Hata</div><div class="v">${say(x=>x.seviye==="hata")}</div></div>
+    <div class="tile"><div class="k">Stok sorunu</div><div class="v">${say(x=>x.tur==="stok"&&x.seviye!=="bilgi")}</div></div>
+    <div class="tile"><div class="k">Kullanıcı müdahalesi</div><div class="v">${say(x=>x.tur==="mudahale")}</div></div>
+    <div class="tile"><div class="k">İptal / silme</div><div class="v">${say(x=>x.tur==="iptal"||x.tur==="silme")}</div></div></div>
+  <div class="card">${rs.length?`<div class="list">${rs.map(x=>gecmisSatirHTML(x,true)).join("")}</div>`:`<div class="empty">Bu aralıkta kayıt yok.</div>`}
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Kullanıcıların her kayıt, değişiklik, iptal ve silmesi veritabanında; geri alınan başarısız işlemler (yetersiz stok, başka cihazla çakışma, eski sürüm, yetki), program hataları ve müdahaleler programdan bildirilir. Sunucunun rutin eşitlemeleri yazılmaz; BizimHesap aktarım hataları yazılır. Kayıtlar değiştirilemez ve 24 ay saklanır. En son 500 kayıt gösterilir.</p></div>`;
+};
+// Belge geçmişi (iş emri / satış penceresinde, yönetici)
+function belgeGecmisHTML(col,id){ if(!YON()||!id||mod!=="bulut") return "";
+  const ac=UI.belgeGecmis===col+"|"+id; if(!ac) return `<div class="sec"><button class="btn sm" data-act="belgeGecmis" data-col="${esc(col)}" data-id="${esc(id)}">İşlem geçmişi</button></div>`;
+  const d=gecmisVeri("belge|"+col+"|"+id,{p_col:col,p_belge:id,p_limit:200});
+  return `<div class="sec"><h3>İşlem geçmişi</h3>${d.bekle?`<div class="empty">Yükleniyor…</div>`:d.hata?`<div class="banner bad">${esc(d.hata)}</div>`:d.veri.length?`<div class="list">${d.veri.map(x=>gecmisSatirHTML(x,false)).join("")}</div>`:`<div class="empty">Kayıt yok (işlem geçmişi 24.12.2026'dan itibaren tutuluyor).</div>`}</div>`; }
+
 V.ayarlar=()=>{const A=S.ayarlar;
   const f=(k,l,ph)=>`<label class="f">${l}<input id="a-${k}" data-a="${k}" value="${esc(A[k]||"")}" placeholder="${esc(ph||"")}"></label>`;
   return `<div class="top"><h1>Ayarlar</h1><button class="btn pri" data-act="ayarKaydet">Kaydet</button></div>
@@ -2100,6 +2159,7 @@ function isFormHTML(){
     <div class="toolbar" style="align-self:end;margin:0"><button class="btn sm" data-act="bakim" data-ay="6">+6 ay</button><button class="btn sm" data-act="bakim" data-ay="12">+1 yıl</button><button class="btn sm" data-act="bakimKm" data-km="10000">+10.000 km</button><button class="btn sm" data-act="bakimKm" data-km="15000">+15.000 km</button></div>
   </div></div>
   </div>
+  ${belgeGecmisHTML("isemirleri",f.id)}
   <div class="actions"><div class="l">
     ${f.id?`<button class="btn" data-act="fisIndir">Fiş / teslim formu yazdır</button><button class="btn" data-act="kabulFormu">Araç kabul formu</button><button class="btn" data-act="etiketIndir">Barkod etiketi yazdır</button><span id="f-wa">${waLink(f.musteriTel,sablonDoldur(S.ayarlar.sablon,{musteri:f.musteriAd,plaka:plakaFmt(f.plaka),durum:f.durum,tutar:TL(h.genel),no:f.no}),"WhatsApp ile bildir")}</span>${f.durum!=="İptal"?`<button class="btn danger iptal-only" data-act="isIptal">İptal et</button>`:""}`:""}
   </div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="isKaydet">Kaydet</button></div>`;
@@ -2596,6 +2656,7 @@ function satisHTML(){ const s=F, h=hesap(s.kalemler,s.indirim), isk=(s.kalemler|
   <div class="tw"><table><thead><tr><th>Kod</th><th>Ürün</th><th class="n">Adet</th>${isk?`<th class="n">Liste</th><th class="n">İsk.</th>`:""}<th class="n">Fiyat</th><th class="n">Tutar</th></tr></thead><tbody>${s.kalemler.map(k=>`<tr><td>${esc(k.kod)}</td><td>${esc(k.ad)}</td><td class="n">${esc(k.adet)}</td>${isk?`<td class="n">${num(k.isk)>0?TL(k.liste):""}</td><td class="n">${num(k.isk)>0?yuzde(k.isk):""}</td>`:""}<td class="n">${TL(k.fiyat)}</td><td class="n">${TL(num(k.adet)*num(k.fiyat))}</td></tr>`).join("")}</tbody></table></div>
   <div class="tot" style="margin-top:12px">${totHTML(h)}${kar?`<span class="muted">Brüt kâr (KDV hariç)</span><span>${TL(h.kar)}</span>`:""}</div>
   <p class="muted">Ödeme: ${(s.tahsilatlar||[]).map(t=>esc(t.yontem==="Veresiye"?"Açık hesap":t.yontem)+" "+TL(t.tutar)).join(", ")||"-"}</p>${bhDurumHTML(s)}
+  ${belgeGecmisHTML("satislar",s.id)}
   <div class="actions"><div class="l"><button class="btn" data-act="fisIndir">Fiş yazdır</button>${s.iptal?"":`<button class="btn danger iptal-only" data-act="satisIptal">Satışı iptal et</button>`}</div><button class="btn" data-act="kapat">Kapat</button></div>`;
 }
 let onayCb=null;
@@ -2611,7 +2672,7 @@ function modalCiz(){
   const nov=$("#modal .ov"); if(nov) nov.scrollTop=sc; document.body.style.overflow="hidden";
   if(KAMERA_VAR) document.querySelectorAll("#modal [data-kamera]").forEach(b=>b.style.display="");
 }
-function kapat(){ M=null; F=null; modalCiz(); render(); }
+function kapat(){ M=null; F=null; UI.belgeGecmis=null; modalCiz(); render(); }
 
 /* ---------- fiş / etiket ---------- */
 function barkodSVG(text,opts){
@@ -2709,7 +2770,7 @@ const csvNum=n=>NF.format(Number(n)||0);
 /* ---------- eylemler ---------- */
 const ACT={
   kurtarmaGoster:()=>{ M="kurtarma"; F={}; modalCiz(); },
-  kurtarmaSil:d=>{ try{ localStorage.setItem(KURTARMA_KEY,JSON.stringify(kurtarmaListe().filter((x,i)=>String(i)!==String(d.i)))); }catch(e){} if(M==="kurtarma"){ if(!kurtarmaListe().length) kapat(); else modalCiz(); } render(); },
+  kurtarmaSil:d=>{ try{ const x=kurtarmaListe()[+d.i]; if(x) denetimBildir("mudahale","uyari",{col:x.col,belge:x.id,islem:"kurtarma_sil",mesaj:"Kaydedilemeyen değişiklik silindi"}); }catch(_e){} try{ localStorage.setItem(KURTARMA_KEY,JSON.stringify(kurtarmaListe().filter((x,i)=>String(i)!==String(d.i)))); }catch(e){} if(M==="kurtarma"){ if(!kurtarmaListe().length) kapat(); else modalCiz(); } render(); },
   isYeni:()=>isYeni(null), isAc:d=>{ if(Date.now()-(window._surukle||0)<300) return; isAc(d.id); }, kapat:()=>kapat(), satisGit:()=>{location.hash="#satis";},
   isYeniMus:()=>{ const m=F; const a=list("araclar").find(x=>x.musteriId===m.id); isYeni(a||null); if(!a&&F){F.musteriId=m.id;F.musteriAd=m.ad;F.musteriTel=m.tel||"";modalCiz();} },
   isYeniArac:()=>{ const a=S.araclar[F.id]; isYeni(a); },
@@ -2721,6 +2782,9 @@ const ACT={
   bhSekme:d=>{UI.bhSekme=d.v;UI.bhAcik=null;render();},
   bhAc:d=>{UI.bhAcik=UI.bhAcik===d.id?null:d.id;render();},
   bhHesapSec:d=>{UI.bhHesap=d.id;render();},
+  gecmisSec:d=>{ UI.gecmis=Object.assign(UI.gecmis||{aralik:"7",tur:"",seviye:""},{[d.k]:d.v}); render(); },
+  gecmisYenile:()=>{ for(const k in GECMIS) if(!GECMIS[k].yukleniyor) delete GECMIS[k]; render(); },
+  belgeGecmis:d=>{ UI.belgeGecmis=d.col+"|"+d.id; delete GECMIS["belge|"+d.col+"|"+d.id]; modalCiz(); },
   bhvYenile:()=>{ for(const k in BHV) if(!BHV[k].yukleniyor) delete BHV[k]; render(); },
   siparisEkle:()=>{ siparisYeni(""); },
   tedSiteAc:d=>{ window.open(d.url,"_blank","noopener"); if(d.kod&&navigator.clipboard) navigator.clipboard.writeText(d.kod).then(()=>toast(`"${d.kod}" kopyalandı; sitede arama kutusuna yapıştırın`)).catch(()=>{}); },
@@ -3181,6 +3245,7 @@ document.addEventListener("input",e=>{
 document.addEventListener("change",e=>{
   const t=e.target, d=t.dataset;
   if(t.id==="al-ted"&&F&&M==="alis"){ F.tedarikciAd=t.value; alisTedCoz(true); modalCiz(); return; }
+  if(d.gecmis){ UI.gecmis=Object.assign(UI.gecmis||{aralik:"7",tur:"",seviye:""},{[d.gecmis]:t.value}); render(); return; }
   if(d.durumId){ durumDegistir(d.durumId,t.value); return; }
   if(d.bhk!==undefined&&t.id){ TASLAK[t.id]=t.value; return; }
   if(d.izin!==undefined&&M==="izin"&&F){ const k=d.izin; F.secili=t.checked?[...new Set(F.secili.concat(k))]:F.secili.filter(x=>x!==k); modalCiz(); return; }
@@ -3705,7 +3770,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={personelMaliyet,giderPersonelAdi,personelOneriler,gunlukCiro,netKarHesap,giderSinif,isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={denetimBildir,belgeGecmisHTML,personelMaliyet,giderPersonelAdi,personelOneriler,gunlukCiro,netKarHesap,giderSinif,isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

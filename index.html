@@ -584,7 +584,7 @@ async function verileriYukle(){
     AY=o.ayarlar; S.ayarlar=Object.assign({},DEF_AYAR,AY.genel||{}); SENK=AY.senkron||null;
     const ben=((AY.kullanicilar||{}).liste||[]).find(k=>String(k.eposta).toLowerCase()===String(KULLANICI.eposta).toLowerCase()); if(ben) KULLANICI.ad=ben.ad;
     if(!izin(view)){ view="panel"; history.replaceState(null,"","#panel"); }
-    mod="bulut"; yuklemeHata=""; $("#gbar").style.display=""; render();
+    mod="bulut"; yuklemeHata=""; $("#gbar").style.display=""; render(); cihazBildir(true);
   }catch(e){ yuklemeHata="Veriler yüklenemedi: "+(e.message||e); mod="bulut"; render(); }
   sb.channel("docs-degisim").on("postgres_changes",{event:"*",schema:"public",table:"docs"},p=>{
     const r=p.new&&p.new.col?p.new:p.old; if(!r) return;
@@ -1881,6 +1881,26 @@ function grafik(g){
 
 /* Cihaz sürümleri (031): eski program sürümüyle kayıt yapan cihaz kaldı mı? En düşük sürüm (ayarlar/istemci.min) buradan yükseltilir. */
 function istemciMin(){ const v=CIHAZ_SURUM&&CIHAZ_SURUM.min!=null?CIHAZ_SURUM.min:(AY.istemci||{}).min; return /^\d+$/.test(String(v??""))?+v:0; }
+/* Cihaz durumu (037): her hesabın bildirim yapan cihazları; hiç bildirmeyen hesap "bildirim yok" olarak görünür. */
+function cihazDurum(c,min){ if(+c.istemci<min) return ["eski","p-İptal","eski sürüm — kayıt yapamaz"];
+  if(c.guncel===false) return ["yenilenmeli","p-Beklemede","yeni sürüm hazır, sayfa yenilenmemiş"];
+  if(c.ozet&&SAYFA_OZET!=null&&String(c.ozet)!==String(SAYFA_OZET)) return ["farklı","p-Beklemede","bu ekrandan farklı sayfa sürümü"];
+  return ["güncel","p-Tamamlandı",""]; }
+function cihazTabloHTML(min){
+  const C=(CIHAZ_SURUM&&CIHAZ_SURUM.cihazlar)||[], H=(CIHAZ_SURUM&&CIHAZ_SURUM.hesaplar)||[], liste=(AY.kullanicilar||{}).liste||[];
+  if(!C.length&&!H.length) return "";
+  const ad=(kim,ep)=>{ const u=liste.find(x=>x.uid===kim||(ep&&low(x.eposta)===low(ep))); return u?(u.ad||u.eposta):(ep||kim); };
+  const hesaplar=H.length?H:[...new Map(C.map(c=>[c.kim,{kim:c.kim,eposta:c.eposta}])).values()];
+  const ROLAD={yonetici:"Yönetici",kasiyer:"Kasiyer",usta:"Usta"};
+  let sorun=0;
+  const satir=hesaplar.map(h=>{ const cs=C.filter(c=>c.kim===h.kim);
+    if(!cs.length){ sorun++; return `<tr class="cihaz-yok"><td>${esc(ad(h.kim,h.eposta))}${h.rol?`<div class="muted" style="font-size:12px">${esc(ROLAD[h.rol]||h.rol)}</div>`:""}</td><td colspan="2"><span class="pill p-Beklemede">bildirim yok</span><div class="muted" style="font-size:12px">Bu güncellemeden sonra programı açmamış; cihazında eski sayfa açık olabilir.</div></td><td>${h.son_giris?esc(tarihSaat(Date.parse(h.son_giris))):"–"}<div class="muted" style="font-size:12px">son giriş</div></td></tr>`; }
+    return cs.map((c,i)=>{ const [d,cl,ac]=cihazDurum(c,min); if(d!=="güncel") sorun++;
+      return `<tr>${i?"<td></td>":`<td rowspan="1">${esc(ad(h.kim,h.eposta))}${h.rol?`<div class="muted" style="font-size:12px">${esc(ROLAD[h.rol]||h.rol)}</div>`:""}</td>`}<td>${esc(c.etiket||"?")}<div class="muted" style="font-size:12px">cihaz …${esc(c.cihaz||"")}${c.ekran?" · "+esc(c.ekran):""}</div></td><td><span class="pill ${cl}">${d}</span>${ac?`<div class="muted" style="font-size:12px">${ac}</div>`:""}</td><td>${esc(tarihSaat(Date.parse(c.son)))}<div class="muted" style="font-size:12px">son görülme</div></td></tr>`; }).join(""); }).join("");
+  return `<h3 style="margin:14px 0 4px;font-size:14px">Cihazlar</h3><p class="muted" style="margin:0 0 6px;font-size:13px">Program açıldığında ve 10 dakikada bir sürümünü bildirir; kayıt yapmayan cihazlar da burada görünür.</p>
+    <div class="tw" id="cihaz-tablo"><table><thead><tr><th>Kullanıcı</th><th>Cihaz</th><th>Durum</th><th>Zaman</th></tr></thead><tbody>${satir}</tbody></table></div>
+    <p class="cihaz-sonuc" style="font-size:13px;margin:6px 0 0;${sorun?"color:#b26a00":""}">${sorun?`⚠ ${sorun} cihaz/hesap doğrulanamadı ya da yenilenmeli — ilgili kişiye programı kapatıp açmasını söyleyin.`:"✓ Bütün hesapların cihazları güncel."}</p>`;
+}
 function istemciKartHTML(){
   const min=istemciMin(), K=(CIHAZ_SURUM&&CIHAZ_SURUM.kullanicilar)||[], liste=(AY.kullanicilar||{}).liste||[];
   const ad=k=>{ const u=liste.find(x=>x.uid===k.kim||(k.eposta&&low(x.eposta)===low(k.eposta))); return u?(u.ad||u.eposta):(k.eposta||k.kim); };
@@ -1891,6 +1911,7 @@ function istemciKartHTML(){
     <div class="toolbar"><button class="btn sm" data-act="istemciDurum">${CIHAZ_SURUM?"Yenile":"Cihaz sürümlerini göster"}</button>
       ${CIHAZ_SURUM?(min>=2?`<button class="btn sm" data-act="istemciMinAyarla" data-v="1">Eski sürüme yeniden izin ver</button>`:`<button class="btn sm pri" data-act="istemciMinAyarla" data-v="2">Eski sürümün kayıt yapmasını kapat</button>`):""}</div>
     ${CIHAZ_SURUM?`${K.length?`<div class="tw" style="margin-top:8px"><table><thead><tr><th>Kullanıcı</th><th>Sürüm</th><th>Son kayıt</th><th class="n">Kayıt</th></tr></thead><tbody>${K.map(k=>`<tr><td>${esc(ad(k))}</td><td>${k.surum==="eski"?`<span class="pill p-İptal">eski</span>`:`<span class="pill p-Tamamlandı">yeni</span>`}</td><td>${esc(tarihSaat(Date.parse(k.son)))}</td><td class="n">${Number(k.sayi)||0}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">Henüz kullanıcı kaydı izlenmedi.</p>`}
+      ${cihazTabloHTML(min)}
       <p class="istemci-sonuc" style="font-size:13px;margin:8px 0 0;${eski.length?"color:#b26a00":""}">${eski.length?`⚠ Eski sürümle son kayıt: ${esc(tarihSaat(eskiSon))}${yakin?" — bu kişilerin cihazında program yenilenmeli (sayfayı kapatıp açmak yeterli)":""}.`:"✓ İzleme süresince eski sürümle kayıt görülmedi."}</p>`:""}
   </div>`;
 }
@@ -3314,18 +3335,35 @@ try{ const g=localStorage.getItem("akcan_isgor"); if(g==="pano"||g==="liste") UI
 if("serviceWorker" in navigator&&location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* Yeni sürüm uyarısı: sayfa açıkken site güncellenirse kullanıcıya yenileme önerilir.
    Yenilemede açık penceredeki kaydedilmemiş bilgiler bu cihazda saklanır (kurtarma), sayfa açılınca gösterilir. */
-let _surumBant=null;
+let _surumBant=null, SAYFA_OZET=null, _cihazSon=0, _cihazGuncel=null;
+/* Cihaz bildirimi (037): bu cihazın program sürümü ve "yeni sürüm hazır" durumu sunucuya bildirilir; yönetici Ayarlar ›
+   Cihaz sürümleri'nde kayıt yapmayan cihazları da görür. Kayıt yapmayı hiçbir koşulda engellemez; hata sessizce yutulur. */
+function cihazKimlik(){ try{ let c=localStorage.getItem("akcan_cihaz"); if(!c||!/^[A-Za-z0-9_-]{8,64}$/.test(c)){ c=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,12)).replace(/[^A-Za-z0-9_-]/g,""); localStorage.setItem("akcan_cihaz",c); } return c; }catch(e){ return null; } }
+function cihazEtiket(ua){ ua=ua||navigator.userAgent||"";
+  const os=/iPad/.test(ua)?"iPad":/iPhone/.test(ua)?"iPhone":/Android/.test(ua)?"Android":/Windows/.test(ua)?"Windows":/Mac OS X/.test(ua)?"Mac":/Linux/.test(ua)?"Linux":"?";
+  const br=/Edg\//.test(ua)?"Edge":/SamsungBrowser/.test(ua)?"Samsung":/OPR\//.test(ua)?"Opera":/Firefox\//.test(ua)?"Firefox":/CriOS|Chrome\//.test(ua)?"Chrome":/Safari\//.test(ua)?"Safari":"?";
+  return os+" · "+br; }
+async function cihazBildir(zorla){
+  if(mod!=="bulut"||!sb||!KULLANICI||!KULLANICI.eposta) return;
+  const guncel=!_surumBant, simdi=Date.now();
+  if(!zorla&&_cihazGuncel===guncel&&simdi-_cihazSon<5*60000) return;
+  const cihaz=cihazKimlik(); if(!cihaz) return;
+  _cihazSon=simdi; _cihazGuncel=guncel;
+  try{ const {data,error}=await sb.rpc("akcan_cihaz_bildir",{p:{cihaz,istemci:ISTEMCI,ozet:SAYFA_OZET==null?null:String(SAYFA_OZET),guncel,ekran:String(view||""),etiket:cihazEtiket()}});
+    if(!error&&data&&+data.min>ISTEMCI) surumUyari(); }catch(e){}
+}
 function surumUyari(){
   if(_surumBant) return; const d=document.createElement("div"); d.className="surum-uyari";
   d.innerHTML='Programın yeni sürümü hazır. <button class="btn sm pri" type="button">Şimdi yenile</button>';
   d.querySelector("button").onclick=()=>{ try{ if(M&&F&&F.id){ const col={is:"isemirleri",satis:"satislar",alis:"alislar",mus:"musteriler",ted:"tedarikciler",stok:"stok",arac:"araclar"}[M]; if(col) kurtarmaSakla(col,F.id,F,"yenilemeden önce açık pencere"); } }catch(e){} location.reload(); };
-  document.body.appendChild(d); _surumBant=d;
+  document.body.appendChild(d); _surumBant=d; cihazBildir(true);
 }
 (function(){ if(location.protocol!=="https:") return; let ilk=null;
   const ozet=t=>{ let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return h; };
   const kontrol=async()=>{ if(_surumBant||document.hidden) return; try{ const r=await fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const h=ozet(await r.text());
-    if(ilk==null){ ilk=h; return; } if(h!==ilk) surumUyari(); }catch(e){} };
+    if(ilk==null){ ilk=h; SAYFA_OZET=h; cihazBildir(true); return; } if(h!==ilk) surumUyari(); }catch(e){} };
   kontrol(); setInterval(kontrol,10*60000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) kontrol(); }); })();
+setInterval(()=>cihazBildir(false),10*60000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) cihazBildir(false); });
 baslat();
 
 /* =====================================================================
@@ -3787,7 +3825,7 @@ document.addEventListener("keydown",e=>{
   if(M==="paket"&&PAKET_DONUS){ e.stopImmediatePropagation(); ACT.paketKapat(); }
 },true);
 
-window.__test={denetimBildir,belgeGecmisHTML,personelMaliyet,giderPersonelAdi,personelOneriler,gunlukCiro,netKarHesap,giderSinif,isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
+window.__test={cihazBildir,cihazEtiket,cihazKimlik,surumBant:()=>_surumBant,setOzet:v=>{SAYFA_OZET=v;},denetimBildir,belgeGecmisHTML,personelMaliyet,giderPersonelAdi,personelOneriler,gunlukCiro,netKarHesap,giderSinif,isEmriKaydet,isKaydetVeri,istemciKartHTML,istemciVeri:v=>{ CIHAZ_SURUM=v; },vinDogrula,vinRandevuUyari,vinKontrolHanesi,satisKaydet,getUI:()=>UI,put,stokEtkisiHazirla,stokEtkisiUygula,BHV,hataMesaj,vinCoz,vinAdaylar,vinTemizle,stokAra,muadiller,bakimTahmin,bakimListe,paketUyum,paketTutar,paketBakimUygula,oemAnahtarlar,ACT,getF:()=>F,getM:()=>M,setF:(f,m)=>{F=f;M=m;},vadeAnaliz,setAY:o=>{AY=o;},setSb:x=>{sb=x;},siparisOnerileri,TUK,SIP,masrafSatirlari,masrafYeniler,vadeAnaliz,icCariAlacak,icCariMi,perOzet,perPrim,izinVar,setIzin:x=>{IZIN=x;},setKullanici:k=>{KULLANICI=k;},setRol:r=>{ROL=r;render();},TASLAK,guvenliRender,setMod:m=>{mod=m;},izin,hesap,num,plakaFmt,plakaKey,istenenEtki,telKey,S};
 })();
 </script>
 </body>

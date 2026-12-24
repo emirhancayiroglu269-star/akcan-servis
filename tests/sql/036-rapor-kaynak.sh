@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# günlük toplamlar, maliyet 034 kuralıyla); ürün kârı 034 ile aynı; yalnız yönetici; geri dönüş 034'e döner.
+# Veri değiştirmez: önce/sonra docs ve bh_veri özetleri aynı.
+# göre; program alışı (BizimHesap'a gitmemiş) dahil, gitmiş olan çift sayılmaz; yetki; geri dönüş.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+DB=akcan036_$$
+psql -v ON_ERROR_STOP=1 -d postgres -qc "drop database if exists $DB" -c "create database $DB" 2>/dev/null
+trap 'psql -d postgres -qc "drop database if exists $DB" >/dev/null 2>&1 || true' EXIT
+P() { psql -v ON_ERROR_STOP=1 -q -d "$DB" "$@" 2> >(grep -v NOTICE >&2); }
+for r in anon authenticated; do psql -d postgres -qtAc "select 1 from pg_roles where rolname='$r'" | grep -q 1 || psql -d postgres -qc "create role $r nologin"; done
+psql -d postgres -qtAc "select 1 from pg_roles where rolname='service_role'" | grep -q 1 || psql -d postgres -qc "create role service_role nologin bypassrls"
+grep -v '^create role' tests/sql/role-security-fixture.sql | P >/dev/null
+for m in 010_bh_kilit 011_bh_yetki 012_tahsilat_yetki 013_belge_kimlik_koruma 014_bh_belirsiz 015_bh_ekleme_koruma 016_uid_role_authorization 018_canli_uyum 020_cari_devir_gizlilik 024_kisi_bazli_yetki 025_bh_veri 026_bh_gorunumler; do P -f supabase/migrations/$m.sql >/dev/null; done
+P -c "grant select, insert, update, delete on public.docs to authenticated, service_role" >/dev/null
+P -c "do \$\$ begin if not exists (select 1 from pg_publication where pubname='supabase_realtime') then create publication supabase_realtime; end if; end \$\$;" >/dev/null 2>&1 || true
+P <<'SQL' >/dev/null
+insert into public.docs(col,id,data) values
+ ('stok','P1','{"kod":"BRX-1","ad":"Fren balatası","tur":"urun","miktar":{"Sultanbeyli":30,"Velibaba":4},"hareketler":[]}'),
+ ('stok','P2','{"kod":"OMP 520010","ad":"Fren yağı","tur":"urun","miktar":{"Sultanbeyli":20},"hareketler":[]}'),
+ ('stok','P3','{"kod":"YOK-1","ad":"Maliyetsiz","tur":"urun","miktar":{"Sultanbeyli":20},"hareketler":[]}'),
+ ('stok','P4','{"kod":"PRG-1","ad":"Program alışı","tur":"urun","miktar":{"Sultanbeyli":20},"hareketler":[]}'),
+ ('maliyet','P1','{"alis":100}'),('maliyet','H1','{"alis":50}'),('maliyet','P3','{"alis":0}'),('maliyet','P2','{"alis":55}'),('maliyet','P4','{"alis":999}'),
+ ('maliyet','fis:satislar:ESKI-SATIS','{"alis":{"P1":100}}'),
+ ('satislar','ESKI-SATIS','{"no":"STS-1","tarih":1765000000000,"depo":"Sultanbeyli","kalemler":[{"tip":"parca","stokId":"P1","adet":1,"fiyat":200}]}'),
+ ('alislar','ALS-PRG','{"no":"ALS-1","tarih":1796083200000,"kalemler":[{"stokId":"P4","adet":2,"fiyat":30}]}'),
+ ('alislar','ALS-BH','{"no":"ALS-2","bhGuid":"G1","tarih":1796083200000,"kalemler":[{"stokId":"P4","adet":100,"fiyat":1}]}'),
+ ('stok','H1','{"ad":"Montaj","tur":"hizmet","miktar":{}}'),
+ ('isemirleri','ESKI-IE','{"no":"SRV-261201-01","durum":"Teslim Edildi","depo":"Sultanbeyli","kalemler":[{"tip":"parca","stokId":"P1","adet":1}],"stokEtkisi":{"P1|Sultanbeyli":1},"bhAktarildi":true,"bhGuid":"G-ESKI"}')
+on conflict do nothing;
+insert into public.docs(col,id,data) values ('ayarlar','genel','{"depolar":"Sultanbeyli, Velibaba"}') on conflict (col,id) do update set data = public.docs.data || excluded.data;
+SQL
+# BizimHesap alış/satış belgeleri (Akcan Aktaran biçimi)
+belge() { P -c "insert into public.bh_veri(kaynak,id,iz,data) values ('retails/getalldocuments','$1','1',jsonb_build_object('istek',jsonb_build_object('salesPurchase','$2'),'kayit',jsonb_build_array('$1','$3','CARİ','','NO-$1','$5 TL','$4'))),('retails/getdocumentdetails/:id','$1','1',jsonb_build_object('kayit',jsonb_build_object('items','$6'::jsonb)))" >/dev/null; }
+G() { printf '%032d' "$1" | tr '0123456789' 'ABCDEF0123'; }
+P -c "set role postgres" >/dev/null
+belge "$(G 1)" 2 "01.06.2026" "Faturalaşmış" 192 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":2,"mtUnitPrice":"80,00","mtTaxRate":"20","mtTotal":192}]'
+belge "$(G 2)" 2 "01.11.2026" "Faturalaşmış" 132 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":1,"mtUnitPrice":"110,00","mtTaxRate":"20","mtTotal":132}]'
+belge "$(G 3)" 2 "01.01.2025" "Faturalaşmış" 60 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":5,"mtUnitPrice":"10,00","mtTaxRate":"20","mtTotal":60}]'
+belge "$(G 4)" 2 "01.12.2026" "İptal" 1 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":9,"mtUnitPrice":"1,00","mtTaxRate":"20","mtTotal":10.8}]'
+belge "$(G 5)" 2 "30.12.2026" "Faturalaşmış" 600 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":1,"mtUnitPrice":"500,00","mtTaxRate":"20","mtTotal":600}]'
+belge "$(G 6)" 2 "01.10.2026" "Faturalaşmış" 48 '[{"dsProduct":"OMP 520010 HİDROLİK FREN YAĞI","idProduct":22,"mtQuantity":1,"mtUnitPrice":"40,00","mtTaxRate":"20","mtTotal":48}]'
+belge "$(G 7)" 1 "20.12.2026 10:00" "Faturalaşmış" 360 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":2,"mtUnitPrice":"150,00","mtTaxRate":"20","mtTotal":360},{"dsProduct":"İŞÇİLİK","idProduct":99,"mtQuantity":1,"mtUnitPrice":"100,00","mtTaxRate":"20","mtTotal":120}]'
+belge "$(G 8)" 1 "01.05.2026 10:00" "Faturalaşmış" 240 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":1,"mtUnitPrice":"200,00","mtTaxRate":"20","mtTotal":240}]'
+YON=11111111-1111-4111-8111-111111111111; KAS=33333333-3333-4333-8333-333333333333; USTA=44444444-4444-4444-8444-444444444444; YABANCI=99999999-9999-4999-8999-999999999999
+# Ek satışlar: kalemleri okunmamış belge, iptal satış, dönem dışı; programdan gönderilmiş satış (bhGuid = G7)
+P -c "insert into public.bh_veri(kaynak,id,iz,data) values ('retails/getalldocuments','$(G 10)','1','{\"istek\":{\"salesPurchase\":\"1\"},\"kayit\":[\"$(G 10)\",\"21.12.2026 09:00\",\"C\",\"\",\"N10\",\"1.000,00 TL\",\"Faturalaşmış\"]}'),('retails/getalldocuments','$(G 11)','1','{\"istek\":{\"salesPurchase\":\"1\"},\"kayit\":[\"$(G 11)\",\"21.12.2026 10:00\",\"C\",\"\",\"N11\",\"777 TL\",\"İptal\"]}')" >/dev/null
+P -c "insert into public.docs(col,id,data) values ('satislar','PRG-GONDERILEN','{\"no\":\"STS-9\",\"tarih\":1797760800000,\"bhGuid\":\"$(G 7 | tr 'A-F' 'a-f')\",\"kalemler\":[]}'),('satislar','PRG-YEREL','{\"no\":\"STS-10\",\"tarih\":1797760800000,\"kalemler\":[]}')" >/dev/null
+for m in 028_kayit_surumu 029_satis_islem 032_is_emri_islem 033_is_emri_iptal 034_agirlikli_maliyet; do P -f supabase/migrations/$m.sql >/dev/null; done
+YON=11111111-1111-4111-8111-111111111111; KAS=33333333-3333-4333-8333-333333333333
+oturum() { echo "set role authenticated; select set_config('request.jwt.claim.sub','$1',false); select set_config('request.jwt.claims','{\"sub\":\"$1\",\"role\":\"authenticated\"}',false);"; }
+hata=0; ok() { if [ "$2" = "$3" ]; then echo "OK   $1"; else echo "HATA $1 :: beklenen [$3] gelen [$2]"; hata=1; fi; }
+UK() { P -Atc "$(oturum $YON) select coalesce(string_agg(urun||':'||coalesce(ort_alis::text,'-')||':'||coalesce(tahmini_kar::text,'-')||':'||coalesce(bilinen_net::text,'-')||':'||coalesce(ortalama_miktar::text,'-')||':'||coalesce(alis_fiyati_miktar::text,'-')||':'||satis_belge||':'||miktar, ' | ' order by urun),'(boş)') from public.akcan_bh_urun_kar($1,$2);" | tail -1; }
+OZ() { P -Atc "select md5(string_agg(col||id||data::text||surum, ',' order by col,id)) from public.docs" ; P -Atc "select md5(string_agg(kaynak||id||data::text, ',' order by kaynak,id)) from public.bh_veri"; }
+ONCE034_A=$(UK "'2026-12-01'" "'2027-01-01'"); ONCE034_B=$(UK null null)
+P -f supabase/migrations/036_rapor_kaynak.sql >/dev/null
+ok "1. ürün kârı 036 ortak satırlarıyla 034 ile aynı (aralık ve tüm zamanlar)" "$(UK "'2026-12-01'" "'2027-01-01'")|$(UK null null)" "$ONCE034_A|$ONCE034_B"
+ONCE=$(OZ)
+RB() { P -Atc "$(oturum $1) select public.akcan_rapor_bh($2,$3)::text;" 2>&1 | grep -v '^CONTEXT' | tail -1; }
+J=$(RB $YON "'2026-12-01'" "'2027-01-01'")
+k() { echo "$J" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d$1)"; }
+ok "2. Aralık: iptal hariç 2 satış belgesi; toplam KDV dahil tüm belgeler (360 + kalemsiz 1000)" "$(k "['belge']")|$(k "['toplam']")" "2|1360.0"
+ok "   kalemli belgelerden: KDV hariç 400, KDV 80, kalem toplamı 480" "$(k "['net']")|$(k "['kdv']")|$(k "['kalemli_toplam']")" "400.0|80.0|480.0"
+ok "   kâr yalnız maliyeti bilinen kalemden (balata 300 − 2×90 = 120); işçilik maliyetsiz 100" "$(k "['kar']")|$(k "['bilinen_net']")|$(k "['maliyetsiz_net']")" "120.0|300.0|100.0"
+ok "   kalemleri okunmamış belge ayrı gösterilir" "$(k "['detaysiz_belge']")|$(k "['detaysiz_toplam']")" "1|1000.0"
+ok "   iptal satış sayısı" "$(k "['iptal_belge']")" "1"
+ok "   programdan gönderilen satışın BizimHesap kimliği (büyük harf), yerel belge yok" "$(k "['programdan']")" "['$(G 7)']"
+ok "   günlük toplamlar" "$(k "['gunluk']")" "[{'gun': '2026-12-20', 'toplam': 360.0}, {'gun': '2026-12-21', 'toplam': 1000.0}]"
+ok "   son okuma zamanı dolu" "$(k "['son_okuma'] is not None")" "True"
+J=$(RB $YON "'2026-05-01'" "'2026-05-02'")
+ok "3. Mayıs: 1 belge 240, alış fiyatıyla kâr 100, programdan yok" "$(k "['belge']")|$(k "['toplam']")|$(k "['kar']")|$(k "['programdan']")" "1|240.0|100.0|[]"
+J=$(RB $YON "'2030-01-01'" "'2030-02-01'")
+ok "   boş dönem: sıfırlar" "$(k "['belge']")|$(k "['toplam']")|$(k "['kar']")|$(k "['gunluk']")" "0|0.0|0.0|[]"
+J=$(RB $YON null null)
+ok "   tüm zamanlar: 3 satış belgesi" "$(k "['belge']")" "3"
+ok "4. kasiyer çağıramaz" "$(RB $KAS null null | grep -o 'AKCAN_YETKI' | head -1)" "AKCAN_YETKI"
+ok "   anon çağıramaz" "$(P -Atc "set role anon; select public.akcan_rapor_bh(null,null);" 2>&1 | grep -o 'permission denied' | head -1)" "permission denied"
+ok "   satır fonksiyonu doğrudan çağrılamaz" "$(P -Atc "$(oturum $YON) select count(*) from private.akcan_bh_satis_satir(null,null);" 2>&1 | grep -o 'permission denied' | head -1)" "permission denied"
+ok "5. rapor veri değiştirmedi (docs ve bh_veri aynı)" "$(OZ)" "$ONCE"
+P -f supabase/geri_donus/036_geri.sql >/dev/null
+ok "6. geri dönüş: rapor ve satır fonksiyonu kalktı, ürün kârı 034 hâliyle aynı" "$(P -Atc "select to_regprocedure('public.akcan_rapor_bh(date,date)') is null and to_regprocedure('private.akcan_bh_satis_satir(date,date)') is null")|$(UK null null)" "t|$ONCE034_B"
+P -f supabase/migrations/036_rapor_kaynak.sql >/dev/null
+ok "   yeniden ileri" "$(RB $YON "'2026-05-01'" "'2026-05-02'" | python3 -c "import json,sys; print(json.load(sys.stdin)['belge'])")" "1"
+[ $hata = 0 ] && echo "036 rapor kaynağı testleri TAMAM" || { echo "036 testleri BAŞARISIZ"; exit 1; }

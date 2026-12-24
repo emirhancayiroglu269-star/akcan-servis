@@ -887,7 +887,7 @@ function panelFinans(){
     ${vade&&vade.length?`<a class="tile" href="#musteriler" data-act="vadeGit" style="text-decoration:none;color:inherit"><div class="k">Vadesi geçen (${vade.length} cari)</div><div class="v late">${TL(vade.reduce((t,x)=>t+x.gecen,0))}</div></a>`:""}
     ${borc!=null?`<a class="tile" href="#tedarikciler" data-act="panelGit" data-v="tedarikciler" data-ui="tedF" data-uv="borc" style="text-decoration:none;color:inherit"><div class="k">Tedarikçi borcumuz</div><div class="v late">${TL(borc)}</div></a>`:""}
     <div class="tile"><div class="k">Bu ay satış</div><div class="v">${TL(ciro.top)}</div></div>
-    ${gider?`<div class="tile"><div class="k">Bu ay gider (${gider.length})</div><div class="v">${TL(giderTop)}</div></div><div class="tile"><div class="k">Satış − gider (bu ay)</div><div class="v" style="color:${ciro.top-giderTop>=0?"var(--ok)":"var(--bad)"}">${TL(ciro.top-giderTop)}</div><div class="muted" style="font-size:12px">Kâr değildir; maliyet düşülmez</div></div>`:""}
+    ${gider?`<div class="tile"><div class="k">Bu ay gider (${gider.length})</div><div class="v">${TL(giderTop)}</div></div><div class="tile"><div class="k">Satış − gider (bu ay)</div><div class="v" style="color:${ciro.top-giderTop>=0?"var(--ok)":"var(--bad)"}">${TL(ciro.top-giderTop)}</div><div class="muted" style="font-size:12px">Programdaki satışlar − tüm giderler; kâr değildir. BizimHesap satışlarıyla tam tablo Raporlar'da.</div></div>`:""}
   </div>
   <div class="card" style="margin-bottom:16px"><h2>Gelir ve gider <span class="sub">son 12 ay</span> ${legendHTML(gSeri)}</h2>${cubukGrafik(gg.map(x=>({etiket:x.etiket,title:x.title,v:x.v.slice(0,gSeri.length)})),gSeri,{yigin:false,ad:"Gelir gider grafiği"})}</div>
   <div class="grid2">
@@ -1238,7 +1238,7 @@ async function bhvYukle(anahtar,rpc,arg,zorla){
   c.yukleniyor=true;
   try{ const {data,error}=await sb.rpc(rpc,arg); if(error) throw error; c.veri=data||[]; c.hata=""; }
   catch(e){ c.hata=(e&&e.message)||String(e); c.veri=null; }
-  c.zaman=Date.now(); c.yukleniyor=false; if(view==="bhhareket") renderSoon();
+  c.zaman=Date.now(); c.yukleniyor=false; if(view==="bhhareket"||view==="raporlar") renderSoon();
 }
 function bhvDurum(anahtar,rpc,arg){
   if(!sb) return {hata:"bulut bağlantısı yok (yalnız bulut modunda görünür)"};
@@ -1764,8 +1764,18 @@ function giderHTML(){ const g=F, yeni=!g.id;
   <div class="actions"><div class="l">${yeni?"":`<button class="btn danger sil-only" data-act="giderSil">Sil</button>`}</div><button class="btn" data-act="kapat">Vazgeç</button><button class="btn pri" data-act="giderKaydet">Kaydet</button></div>`;
 }
 
+/* Rapor veri kaynağı (036): AKCAN programındaki belgeler, BizimHesap'taki satışlar ya da ikisi birden (programdan
+   BizimHesap'a gönderilmiş belgeler bir kez sayılır). Giderler her kaynakta aynıdır (BizimHesap'tan aktarılan + programda girilen). */
+const RAPOR_KAYNAK=[["birlesik","AKCAN + BizimHesap"],["program","Yalnız AKCAN programı"],["bh","Yalnız BizimHesap"]];
+const kaynakEt=t=>`<span class="muted kaynak-et" style="font-size:11px;font-weight:500;margin-left:6px;padding:1px 6px;border:1px solid var(--line,#ddd);border-radius:8px">${esc(t)}</span>`;
+const ymd=ms=>{ const d=new Date(ms); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+function raporKaynak(){ const R=UI.rapor, bhOlur=YON()&&mod==="bulut"&&!!sb; if(!bhOlur) return "program"; return R.kaynak||"birlesik"; }
 V.raporlar=()=>{
-  const {b,e,ie,sa}=raporVeri(), R=UI.rapor;
+  const {b,e,ie:ieTum,sa:saTum}=raporVeri(), R=UI.rapor, KY=raporKaynak();
+  const bhD=KY==="program"?null:bhvDurum("rapor|"+b+"|"+e,"akcan_rapor_bh",{p_bas:ymd(b),p_bit:ymd(e)}), BH=bhD&&bhD.veri&&!Array.isArray(bhD.veri)?bhD.veri:null;
+  const bhSet=new Set(((BH&&BH.programdan)||[]).map(x=>String(x).toUpperCase())), bhdeVar=r=>!!(r.bhGuid&&bhSet.has(String(r.bhGuid).toUpperCase()));
+  const ie=KY==="bh"?[]:KY==="birlesik"?ieTum.filter(r=>!bhdeVar(r)):ieTum, sa=KY==="bh"?[]:KY==="birlesik"?saTum.filter(r=>!bhdeVar(r)):saTum;
+  const bhK=BH?{toplam:num(BH.toplam),net:num(BH.net),kdv:num(BH.kdv),kar:num(BH.kar),belge:num(BH.belge)}:{toplam:0,net:0,kdv:0,kar:0,belge:0};
   let sv={genel:0,parca:0,iscilik:0,kar:0,kdv:0}, pr={genel:0,kar:0,kdv:0};
   for(const r of ie){const h=hesapIs(r); sv.genel+=h.genel; sv.parca+=h.parca; sv.iscilik+=h.iscilik; sv.kar+=h.kar; sv.kdv+=h.kdv;}
   for(const s of sa){const h=hesap(s.kalemler,s.indirim); pr.genel+=h.genel; pr.kar+=h.kar; pr.kdv+=h.kdv;}
@@ -1787,11 +1797,14 @@ V.raporlar=()=>{
   const tahL=Object.entries(tah), tahT=tahL.reduce((s,t)=>s+t[1],0);
   const gider=giderListe(b,e), giderTop=gider.reduce((t,g)=>t+num(g.tutar),0), gkat={};
   for(const g of gider) gkat[g.kategori]=(gkat[g.kategori]||0)+num(g.tutar);
-  const gkatL=Object.entries(gkat).sort((x,y)=>y[1]-x[1]), NK=netKarHesap(sv.kar+pr.kar,gider);
+  const gkatL=Object.entries(gkat).sort((x,y)=>y[1]-x[1]), NK=netKarHesap(sv.kar+pr.kar+bhK.kar,gider), netAnlamli=KY!=="program"||!(YON()&&mod==="bulut"&&!!sb); // BizimHesap okunamıyorsa (yerel mod) tek kaynak programdır
   // önceki dönem (aynı uzunluk)
   const ob=b-(e-b), ciroF=(x,y)=>list("isemirleri").filter(r=>KAPALI.includes(r.durum)&&r.kapanis>=x&&r.kapanis<y).reduce((t,r)=>t+hesap(r.kalemler,r.indirim).genel,0)+list("satislar").filter(z=>!z.iptal&&z.tarih>=x&&z.tarih<y).reduce((t,z)=>t+hesap(z.kalemler,z.indirim).genel,0);
-  const ciro=sv.genel+pr.genel, onceki=ciroF(ob,b), degisim=onceki>0?(ciro-onceki)/onceki*100:null;
-  const fisSay=ie.length+sa.length, ortFis=fisSay?ciro/fisSay:0, marj=ciro>0?(sv.kar+pr.kar)/(ciro-sv.kdv-pr.kdv)*100:0;
+  const ciroP=sv.genel+pr.genel, ciro=ciroP+bhK.toplam, onceki=ciroF(ob,b), degisim=onceki>0&&KY==="program"?(ciroP-onceki)/onceki*100:null;
+  const fisSay=ie.length+sa.length+bhK.belge, ortFis=fisSay?ciro/fisSay:0, kdvT=sv.kdv+pr.kdv+bhK.kdv, karT=sv.kar+pr.kar+bhK.kar, netSatis=ciroP-sv.kdv-pr.kdv+bhK.net, marj=netSatis>0?karT/netSatis*100:0;
+  const bhBanner=KY==="program"&&netAnlamli?"":KY==="program"?`<div class="banner" id="rapor-kaynak-not" style="margin-bottom:12px"><b>Yalnız AKCAN programı:</b> satışlar programda kesilen belgelerdir; şirketin satışlarının çoğu BizimHesap'ta. Giderler ise şirketin tüm giderleridir (BizimHesap'tan aktarılan + programda girilen); bu yüzden net kâr bu kaynakta hesaplanmaz.${YON()&&mod==="bulut"?` <button class="btn sm" data-act="raporKaynak" data-v="birlesik">AKCAN + BizimHesap'a geç</button>`:""}</div>`
+    :bhD&&bhD.bekle?`<div class="banner" id="rapor-kaynak-not" style="margin-bottom:12px">BizimHesap satışları yükleniyor…</div>`:bhD&&bhD.hata?`<div class="banner bad" id="rapor-kaynak-not" style="margin-bottom:12px">BizimHesap satışları alınamadı: ${esc(bhD.hata)}. Gösterilen rakamlar eksik.</div>`
+    :BH?`<div class="banner" id="rapor-kaynak-not" style="margin-bottom:12px;background:var(--gray-soft)"><b>${KY==="bh"?"Yalnız BizimHesap":"AKCAN + BizimHesap"}:</b> ${KY==="bh"?"":`programdaki ${ie.length+sa.length} belge + `}BizimHesap'ta ${bhK.belge} satış belgesi${KY==="birlesik"&&bhSet.size?` (programdan gönderilen ${bhSet.size} belge bir kez sayıldı)`:""}. BizimHesap verisi Akcan Aktaran'ın son okumasından${BH.son_okuma?" ("+esc(tarihSaat(Date.parse(BH.son_okuma)))+")":""}; iptaller hariç.${num(BH.detaysiz_belge)?` Kalemleri henüz okunmamış <b>${num(BH.detaysiz_belge)} belge (${TL(BH.detaysiz_toplam)}, KDV dahil)</b> ciroya dahil, KDV ve kâra dahil değil.`:""}${num(BH.maliyetsiz_net)?` Maliyeti bilinmeyen ${TL(BH.maliyetsiz_net)} satışın (işçilik vb.) kârı hesaplanmadı.`:""} Servis/perakende ayrımı, depo, usta, müşteri ve parça kartları yalnız programdaki belgelerdendir.</div>`:"";
   // depo
   const dep={}; for(const r of ie.concat(sa)){ const k=r.depo||"Belirtilmemiş"; const h=hesapIs(r); dep[k]=dep[k]||{n:0,c:0,k:0}; dep[k].n++; dep[k].c+=h.genel; dep[k].k+=h.kar; }
   const depL=Object.entries(dep).sort((x,y)=>y[1].c-x[1].c), depMax=Math.max(1,...depL.map(d=>d[1].c));
@@ -1807,25 +1820,28 @@ V.raporlar=()=>{
   <div class="toolbar"><div class="chips">${ar.map(([k,t])=>`<button class="chip ${R.aralik===k?"on":""}" data-act="aralik" data-v="${k}">${t}</button>`).join("")}</div>
   ${R.aralik==="ozel"?`<input type="date" id="r-bas" data-r="bas" value="${esc(R.bas)}" style="width:auto" aria-label="Başlangıç"><input type="date" id="r-bit" data-r="bit" value="${esc(R.bit)}" style="width:auto" aria-label="Bitiş">`:""}
   <span class="muted">${tarih(b)} – ${tarih(e-1)}</span></div>
+  ${YON()&&mod==="bulut"?`<div class="toolbar"><span class="muted" style="font-size:13px">Veri kaynağı:</span><div class="chips">${RAPOR_KAYNAK.map(([k,t])=>`<button class="chip ${KY===k?"on":""}" data-act="raporKaynak" data-v="${k}">${t}</button>`).join("")}</div></div>`:""}
+  ${bhBanner}
   <div class="tiles">
-    <div class="tile hl"><div class="k">Toplam ciro</div><div class="v">${TL(sv.genel+pr.genel)}</div></div>
-    <div class="tile"><div class="k">Servis (${ie.length} iş)</div><div class="v">${TL(sv.genel)}</div></div>
-    <div class="tile"><div class="k">Perakende (${sa.length} satış)</div><div class="v">${TL(pr.genel)}</div></div>
-    <div class="tile"><div class="k">İşçilik geliri</div><div class="v">${TL(sv.iscilik)}</div></div>
-    <div class="tile"><div class="k">Brüt kâr (KDV hariç)</div><div class="v">${TL(sv.kar+pr.kar)}</div></div>
-    <div class="tile"><div class="k">Hesaplanan KDV</div><div class="v">${TL(sv.kdv+pr.kdv)}</div></div>
-    <div class="tile"><div class="k">İşletme giderleri</div><div class="v">${TL(NK.isletmeTop)}</div><div class="muted" style="font-size:12px">personel ve finansman dahil</div></div>
-    <div class="tile hl"><div class="k">Vergi öncesi net kâr</div><div class="v" style="color:${NK.vergiOncesi>=0?"var(--ok)":"var(--bad)"}">${TL(NK.vergiOncesi)}</div></div>
-    <div class="tile hl"><div class="k">Vergi sonrası net kâr</div><div class="v" style="color:${NK.vergiSonrasi>=0?"var(--ok)":"var(--bad)"}">${TL(NK.vergiSonrasi)}</div></div>
-    <div class="tile"><div class="k">Önceki döneme göre</div><div class="v" style="color:${degisim==null?"inherit":degisim>=0?"var(--ok,#1f7a3a)":"var(--bad,#b3261e)"}">${degisim==null?"–":(degisim>=0?"+":"")+degisim.toFixed(1).replace(".",",")+"%"}</div><div class="muted" style="font-size:12px">Önceki: ${TL(onceki)}</div></div>
+    <div class="tile hl"><div class="k">Toplam ciro (KDV dahil)</div><div class="v">${TL(ciro)}</div><div class="muted" style="font-size:12px">${esc(RAPOR_KAYNAK.find(x=>x[0]===KY)[1])}</div></div>
+    ${KY!=="bh"?`<div class="tile"><div class="k">Servis (${ie.length} iş)</div><div class="v">${TL(sv.genel)}</div><div class="muted" style="font-size:12px">AKCAN programı</div></div>
+    <div class="tile"><div class="k">Perakende (${sa.length} satış)</div><div class="v">${TL(pr.genel)}</div><div class="muted" style="font-size:12px">AKCAN programı</div></div>
+    <div class="tile"><div class="k">İşçilik geliri</div><div class="v">${TL(sv.iscilik)}</div><div class="muted" style="font-size:12px">AKCAN programı</div></div>`:""}
+    ${KY!=="program"?`<div class="tile"><div class="k">BizimHesap satışları (${bhK.belge} belge)</div><div class="v">${TL(bhK.toplam)}</div><div class="muted" style="font-size:12px">KDV dahil, iptaller hariç</div></div>`:""}
+    <div class="tile"><div class="k">Brüt kâr (KDV hariç)</div><div class="v">${TL(karT)}</div>${KY!=="program"?`<div class="muted" style="font-size:12px">BizimHesap: maliyeti bilinen kalemler</div>`:""}</div>
+    <div class="tile"><div class="k">Hesaplanan KDV</div><div class="v">${TL(kdvT)}</div></div>
+    <div class="tile"><div class="k">İşletme giderleri</div><div class="v">${TL(NK.isletmeTop)}</div><div class="muted" style="font-size:12px">tüm şirket · personel ve finansman dahil</div></div>
+    <div class="tile hl"><div class="k">Vergi öncesi net kâr</div><div class="v" style="color:${!netAnlamli?"inherit":NK.vergiOncesi>=0?"var(--ok)":"var(--bad)"}">${netAnlamli?TL(NK.vergiOncesi):"–"}</div>${netAnlamli?"":`<div class="muted" style="font-size:12px">bu kaynakta hesaplanmaz</div>`}</div>
+    <div class="tile hl"><div class="k">Vergi sonrası net kâr</div><div class="v" style="color:${!netAnlamli?"inherit":NK.vergiSonrasi>=0?"var(--ok)":"var(--bad)"}">${netAnlamli?TL(NK.vergiSonrasi):"–"}</div>${netAnlamli?"":`<div class="muted" style="font-size:12px">bu kaynakta hesaplanmaz</div>`}</div>
+    ${KY==="program"?`<div class="tile"><div class="k">Önceki döneme göre</div><div class="v" style="color:${degisim==null?"inherit":degisim>=0?"var(--ok,#1f7a3a)":"var(--bad,#b3261e)"}">${degisim==null?"–":(degisim>=0?"+":"")+degisim.toFixed(1).replace(".",",")+"%"}</div><div class="muted" style="font-size:12px">Önceki: ${TL(onceki)}</div></div>`:""}
     <div class="tile"><div class="k">Ortalama fiş</div><div class="v">${TL(ortFis)}</div><div class="muted" style="font-size:12px">${fisSay} fiş</div></div>
     <div class="tile"><div class="k">Kâr marjı</div><div class="v">${ciro>0?marj.toFixed(1).replace(".",",")+"%":"–"}</div><div class="muted" style="font-size:12px">KDV hariç satışa göre</div></div>
   </div>
-  <div class="card" style="margin-bottom:16px"><h2>Günlük ciro <span class="legend"><span><i style="background:var(--accent)"></i>Servis</span><span><i style="background:var(--info)"></i>Perakende</span></span></h2>${grafik(gunler)}</div>
+  <div class="card" style="margin-bottom:16px"><h2>Günlük ciro${kaynakEt("AKCAN programı")} <span class="legend"><span><i style="background:var(--accent)"></i>Servis</span><span><i style="background:var(--info)"></i>Perakende</span></span></h2>${grafik(gunler)}</div>
   <div class="grid2">
-    <div class="card"><h2>Tahsilat dağılımı <span class="sub">${TL(tahT)}</span></h2>${tahL.length?tahL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><div class="bar-bg"><div class="bar" style="width:${(v/Math.max(1,tahT)*100).toFixed(1)}%"></div></div><span class="right">${TL(v)}</span></div>`).join(""):`<div class="empty">Bu aralıkta tahsilat yok.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Veresiye satışlar tahsilat sayılmaz; müşteri carisine borç yazılır.</p></div>
-    <div class="card" id="net-kar-dokum"><h2>Net kâr hesabı</h2><div class="tw"><table><tbody>
-      <tr><td>Brüt kâr (servis + perakende, KDV hariç)</td><td class="n">${TL(NK.brut)}</td></tr>
+    <div class="card"><h2>Tahsilat dağılımı${kaynakEt("AKCAN programı")} <span class="sub">${TL(tahT)}</span></h2>${tahL.length?tahL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><div class="bar-bg"><div class="bar" style="width:${(v/Math.max(1,tahT)*100).toFixed(1)}%"></div></div><span class="right">${TL(v)}</span></div>`).join(""):`<div class="empty">Bu aralıkta tahsilat yok.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Veresiye satışlar tahsilat sayılmaz; müşteri carisine borç yazılır.</p></div>
+    ${netAnlamli?"":"<!--"}<div class="card" id="net-kar-dokum"><h2>Net kâr hesabı${kaynakEt(RAPOR_KAYNAK.find(x=>x[0]===KY)[1]+" + giderler")}</h2><div class="tw"><table><tbody>
+      ${KY!=="bh"?`<tr><td>Brüt kâr · AKCAN programı (servis + perakende, KDV hariç)</td><td class="n">${TL(sv.kar+pr.kar)}</td></tr>`:""}${KY!=="program"?`<tr><td>Brüt kâr · BizimHesap satışları (KDV hariç, maliyeti bilinen kalemler)</td><td class="n">${TL(bhK.kar)}</td></tr>`:""}
       <tr><td>− ${GIDER_SINIF_AD.isletme}</td><td class="n">${TL(NK.isletme)}</td></tr>
       <tr><td>− ${GIDER_SINIF_AD.personel}</td><td class="n">${TL(NK.personel)}</td></tr>
       <tr><td>− ${GIDER_SINIF_AD.finansman}</td><td class="n">${TL(NK.finansman)}</td></tr>
@@ -1834,19 +1850,19 @@ V.raporlar=()=>{
       <tr><td><b>= Vergi sonrası net kâr</b></td><td class="n"><b>${TL(NK.vergiSonrasi)}</b></td></tr>
       <tr><td class="muted">Kârdan düşülmez · ${GIDER_SINIF_AD.kdv}</td><td class="n muted">${TL(NK.kdv)}</td></tr>
       <tr><td class="muted">Kârdan düşülmez · ${GIDER_SINIF_AD.yatirim}</td><td class="n muted">${TL(NK.yatirim)}</td></tr>
-    </tbody></table></div><p class="muted" style="font-size:12px;margin:6px 0 0">Personel maliyeti BizimHesap'taki Maaş/SGK giderlerinden gelir (ödendiği ay); Personel sayfasındaki kayıtlar ikinci kez düşülmez. KDV ödemesi kârdan düşülmez çünkü satış kârı zaten KDV hariçtir. Yatırım harcamaları ayrı gösterilir.</p></div>
+    </tbody></table></div><p class="muted" style="font-size:12px;margin:6px 0 0">Personel maliyeti BizimHesap'taki Maaş/SGK giderlerinden gelir (ödendiği ay); Personel sayfasındaki kayıtlar ikinci kez düşülmez. KDV ödemesi kârdan düşülmez çünkü satış kârı zaten KDV hariçtir. Yatırım harcamaları ayrı gösterilir.</p></div>${netAnlamli?"":"-->"}
     ${personelMaliyetHTML(b,e)}
-    <div class="card"><h2>Gider dağılımı <span class="sub">${TL(giderTop)}</span></h2>${gkatL.length?gkatL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}${giderSinif(k)!=="isletme"?` <span class="muted" style="font-size:11px">${esc(GIDER_SINIF_AD[giderSinif(k)])}</span>`:""}</span><div class="bar-bg"><div class="bar" style="width:${(v/Math.max(1,giderTop)*100).toFixed(1)}%"></div></div><span class="right">${TL(v)}</span></div>`).join(""):`<div class="empty">Bu aralıkta gider girilmemiş. <a href="#giderler">Giderler</a> sayfasından ekleyebilirsiniz.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Net kâr = programdaki satışların brüt kârı (KDV hariç, alış fiyatına göre) − girilen giderler. BizimHesap'ta doğrudan kesilen faturalar bu hesaba dahil değildir.</p></div>
-    <div class="card"><h2>Depo bazında satış</h2>${depL.length?depL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)} <span class="muted">(${v.n})</span></span><div class="bar-bg"><div class="bar" style="width:${(v.c/depMax*100).toFixed(1)}%"></div></div><span class="right">${TL(v.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}</div>
+    <div class="card"><h2>Gider dağılımı${kaynakEt("Giderler")} <span class="sub">${TL(giderTop)}</span></h2>${gkatL.length?gkatL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}${giderSinif(k)!=="isletme"?` <span class="muted" style="font-size:11px">${esc(GIDER_SINIF_AD[giderSinif(k)])}</span>`:""}</span><div class="bar-bg"><div class="bar" style="width:${(v/Math.max(1,giderTop)*100).toFixed(1)}%"></div></div><span class="right">${TL(v)}</span></div>`).join(""):`<div class="empty">Bu aralıkta gider girilmemiş. <a href="#giderler">Giderler</a> sayfasından ekleyebilirsiniz.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Net kâr = programdaki satışların brüt kârı (KDV hariç, alış fiyatına göre) − girilen giderler. BizimHesap'ta doğrudan kesilen faturalar bu hesaba dahil değildir.</p></div>
+    <div class="card"><h2>Depo bazında satış${kaynakEt("AKCAN programı")}</h2>${depL.length?depL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)} <span class="muted">(${v.n})</span></span><div class="bar-bg"><div class="bar" style="width:${(v.c/depMax*100).toFixed(1)}%"></div></div><span class="right">${TL(v.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}</div>
     ${(()=>{ const P={}; for(const z of sa){ const k=z.satan||"Kayıt yok (eski satış)", h=hesap(z.kalemler,z.indirim); const x=P[k]=P[k]||{n:0,c:0,k:0}; x.n++; x.c+=h.genel; x.k+=h.kar; } const L=Object.entries(P).sort((a,b)=>b[1].c-a[1].c), mx=Math.max(1,...L.map(x=>x[1].c));
-      return `<div class="card"><h2>Personel bazlı satış <span class="sub">perakende</span></h2>${L.length?L.map(([k,v])=>`<div class="bar-row"><span>${esc(k)} <span class="muted">(${v.n})</span></span><div class="bar-bg"><div class="bar" style="width:${(v.c/mx*100).toFixed(1)}%"></div></div><span class="right">${TL(v.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Satışı yapan kişi 17.12.2026'dan itibaren kaydedilir.</p></div>`; })()}
-    <div class="card"><h2>Haftanın günlerine göre ciro</h2>${fisSay?hg.map(x=>`<div class="bar-row"><span>${x.g}</span><div class="bar-bg"><div class="bar" style="width:${(x.c/hgMax*100).toFixed(1)}%"></div></div><span class="right">${TL(x.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}</div>
-    <div class="card"><h2>En çok alışveriş yapan müşteriler</h2>${musL.length?`<div class="tw"><table><thead><tr><th>Müşteri</th><th class="n">Fiş</th><th class="n">Tutar</th></tr></thead><tbody>${musL.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${TL(v.c)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Kayıt yok.</div>`}</div>
-    <div class="card" id="usta-performans"><h2>Usta performansı ve prim <span class="sub">${primOran?`prim: işçiliğin %${NF.format(primOran).replace(/,00$/,"")}'si`:`prim oranı Ayarlar'dan girilir`}</span></h2>${tekL.length?`<div class="tw"><table><thead><tr><th>Usta</th><th class="n">İş</th><th class="n">İşçilik</th><th class="n">Parça</th><th class="n">Ort. süre</th>${primOran?`<th class="n">Prim</th>`:""}</tr></thead><tbody>${tekL.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${TL(v.i)}</td><td class="n">${TL(v.p)}</td><td class="n">${v.gunN?NF.format(v.gun/v.gunN).replace(/,00$/,"")+" gün":"-"}</td>${primOran?`<td class="n"><b>${k==="Atanmamış"?"-":TL(v.i*primOran/100)}</b></td>`:""}</tr>`).join("")}</tbody></table></div>
+      return `<div class="card"><h2>Personel bazlı satış${kaynakEt("AKCAN programı")} <span class="sub">perakende</span></h2>${L.length?L.map(([k,v])=>`<div class="bar-row"><span>${esc(k)} <span class="muted">(${v.n})</span></span><div class="bar-bg"><div class="bar" style="width:${(v.c/mx*100).toFixed(1)}%"></div></div><span class="right">${TL(v.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}<p class="muted" style="font-size:13px;margin:8px 0 0">Satışı yapan kişi 17.12.2026'dan itibaren kaydedilir.</p></div>`; })()}
+    <div class="card"><h2>Haftanın günlerine göre ciro${kaynakEt("AKCAN programı")}</h2>${fisSay?hg.map(x=>`<div class="bar-row"><span>${x.g}</span><div class="bar-bg"><div class="bar" style="width:${(x.c/hgMax*100).toFixed(1)}%"></div></div><span class="right">${TL(x.c)}</span></div>`).join(""):`<div class="empty">Bu aralıkta satış yok.</div>`}</div>
+    <div class="card"><h2>En çok alışveriş yapan müşteriler${kaynakEt("AKCAN programı")}</h2>${musL.length?`<div class="tw"><table><thead><tr><th>Müşteri</th><th class="n">Fiş</th><th class="n">Tutar</th></tr></thead><tbody>${musL.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${TL(v.c)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Kayıt yok.</div>`}</div>
+    <div class="card" id="usta-performans"><h2>Usta performansı ve prim${kaynakEt("AKCAN programı")} <span class="sub">${primOran?`prim: işçiliğin %${NF.format(primOran).replace(/,00$/,"")}'si`:`prim oranı Ayarlar'dan girilir`}</span></h2>${tekL.length?`<div class="tw"><table><thead><tr><th>Usta</th><th class="n">İş</th><th class="n">İşçilik</th><th class="n">Parça</th><th class="n">Ort. süre</th>${primOran?`<th class="n">Prim</th>`:""}</tr></thead><tbody>${tekL.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${TL(v.i)}</td><td class="n">${TL(v.p)}</td><td class="n">${v.gunN?NF.format(v.gun/v.gunN).replace(/,00$/,"")+" gün":"-"}</td>${primOran?`<td class="n"><b>${k==="Atanmamış"?"-":TL(v.i*primOran/100)}</b></td>`:""}</tr>`).join("")}</tbody></table></div>
       <div style="margin-top:10px">${tekL.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><div class="bar-bg"><div class="bar" style="width:${(v.c/tekMax*100).toFixed(1)}%"></div></div><span class="right">${TL(v.c)}</span></div>`).join("")}</div>
       <p class="muted" style="font-size:13px;margin:6px 0 0">Seçili aralıkta tamamlanan/teslim edilen iş emirleri. İşçilik ve parça KDV hariç değil, müşteriye kesilen tutardır; prim işçilik tutarı üzerinden hesaplanır. Ort. süre: girişten tamamlanmaya geçen gün.</p>`:`<div class="empty">Bu aralıkta tamamlanan iş yok.</div>`}</div>
-    <div class="card"><h2>En çok satan parçalar</h2>${parL.length?`<div class="tw"><table><thead><tr><th>Kod</th><th>Parça</th><th class="n">Adet</th><th class="n">Tutar</th></tr></thead><tbody>${parL.map(p=>`<tr><td>${esc(p.kod)}</td><td>${esc(p.ad)}</td><td class="n">${NF.format(p.adet).replace(/,00$/,"")}</td><td class="n">${TL(p.tutar)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Kayıt yok.</div>`}</div>
-    <div class="card"><h2>İşçilik kalemleri</h2>${iscL.length?`<div class="tw"><table><thead><tr><th>İşçilik</th><th class="n">Adet</th><th class="n">Tutar</th></tr></thead><tbody>${iscL.map(p=>`<tr><td>${esc(p.ad)}</td><td class="n">${NF.format(p.adet).replace(/,00$/,"")}</td><td class="n">${TL(p.tutar)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Kayıt yok.</div>`}
+    <div class="card"><h2>En çok satan parçalar${kaynakEt("AKCAN programı")}</h2>${parL.length?`<div class="tw"><table><thead><tr><th>Kod</th><th>Parça</th><th class="n">Adet</th><th class="n">Tutar</th></tr></thead><tbody>${parL.map(p=>`<tr><td>${esc(p.kod)}</td><td>${esc(p.ad)}</td><td class="n">${NF.format(p.adet).replace(/,00$/,"")}</td><td class="n">${TL(p.tutar)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Kayıt yok.</div>`}</div>
+    <div class="card"><h2>İşçilik kalemleri${kaynakEt("AKCAN programı")}</h2>${iscL.length?`<div class="tw"><table><thead><tr><th>İşçilik</th><th class="n">Adet</th><th class="n">Tutar</th></tr></thead><tbody>${iscL.map(p=>`<tr><td>${esc(p.ad)}</td><td class="n">${NF.format(p.adet).replace(/,00$/,"")}</td><td class="n">${TL(p.tutar)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Kayıt yok.</div>`}
       <h2 style="margin-top:16px">Açılan iş emirleri <span class="sub">giriş tarihine göre</span></h2><div class="chips">${Object.entries(durum).map(([d,n])=>`${pill(d)} <b style="margin-right:8px">${n}</b>`).join("")||`<span class="muted">Kayıt yok.</span>`}</div></div>
   </div>`;
 };
@@ -2782,6 +2798,7 @@ const ACT={
   bhSekme:d=>{UI.bhSekme=d.v;UI.bhAcik=null;render();},
   bhAc:d=>{UI.bhAcik=UI.bhAcik===d.id?null:d.id;render();},
   bhHesapSec:d=>{UI.bhHesap=d.id;render();},
+  raporKaynak:d=>{ UI.rapor.kaynak=d.v; render(); },
   gecmisSec:d=>{ UI.gecmis=Object.assign(UI.gecmis||{aralik:"7",tur:"",seviye:""},{[d.k]:d.v}); render(); },
   gecmisYenile:()=>{ for(const k in GECMIS) if(!GECMIS[k].yukleniyor) delete GECMIS[k]; render(); },
   belgeGecmis:d=>{ UI.belgeGecmis=d.col+"|"+d.id; delete GECMIS["belge|"+d.col+"|"+d.id]; modalCiz(); },

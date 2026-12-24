@@ -125,4 +125,18 @@ fark() { P -Atc "select count(*) from ((select * from private.akcan_bh_satis_sat
 ok "7. hızlı eşleştirme eskisiyle birebir aynı satırlar (tüm zamanlar, Aralık, Mayıs)" "$(fark null null)|$(fark "'2026-12-01'" "'2027-01-01'")|$(fark "'2026-05-01'" "'2026-05-02'")" "0|0|0"
 ok "   uç durum gerçekten var: aynı satır iki karta bağlanıyor (iki balata satışı)" "$(P -Atc "select count(*) from (select guid,sira from private.akcan_bh_satis_satir(null,null) group by 1,2 having count(*)>1) x")" "2"
 ok "   satır sayısı" "$(P -Atc "select count(*) from private.akcan_bh_satis_satir(null,null)")" "$(P -Atc "select count(*) from private.akcan_bh_satis_satir_eski(null,null)")"
+
+# 8. KDV hariç tutar satır toplamından: KDV dahil fiyatla girilmiş satış ve indirimli alış
+belge "$(G 13)" 2 "23.12.2026" "Faturalaşmış" 84 '[{"dsProduct":"BRX-1 FREN BALATASI","idProduct":11,"mtQuantity":1,"mtUnitPrice":"100,00","mtTaxRate":"20","mtTotal":84}]'
+belge "$(G 14)" 1 "23.12.2026 11:00" "Faturalaşmış" 120 '[{"dsProduct":"OMP 520010 FREN YAĞI","idProduct":22,"mtQuantity":1,"mtUnitPrice":"120,00","mtTaxRate":"20","mtTotal":120},{"dsProduct":"KDVSİZ","mtQuantity":2,"mtUnitPrice":"5,00","mtTaxRate":"0","mtTotal":10}]'
+kn() { P -Atc "select string_agg(net::text, ',' order by sira) from public.bh_kalem where guid='$1'"; }
+ok "8. KDV dahil fiyatlı satış: KDV hariç 100 (eskiden 120); KDV'siz satır 10" "$(kn "$(G 14)")" "100.00,10.00"
+ok "   %30 indirimli alış: KDV hariç 70 (eskiden indirimsiz 100)" "$(kn "$(G 13)")" "70.00"
+ok "   normal satırlar değişmedi (2×80, KDV 20 → 160)" "$(kn "$(G 1)")" "160.00"
+P -Atc "select private.akcan_alis_iz_yenile()" >/dev/null
+ok "   alış maliyet önbelleği indirimli tutarla" "$(P -Atc "select net from private.akcan_alis_iz where kaynak='bh' and belge='$(G 13)'")" "70.00"
+J=$(RB $YON "'2026-12-23'" "'2026-12-24'")
+ok "   23.12 raporu: KDV dahil 120, KDV hariç 110, KDV 20" "$(k "['toplam']")|$(k "['net']")|$(k "['kdv']")" "120.0|110.0|20.0"
+P -c "update public.bh_veri set iz='2', data = jsonb_set(data,'{kayit,items,0}', (data->'kayit'->'items'->0) - 'mtTotal') where kaynak='retails/getdocumentdetails/:id' and id='$(G 13)'" >/dev/null
+ok "   satır toplamı yoksa eski hesap (miktar × birim fiyat)" "$(kn "$(G 13)")" "100.00"
 [ $hata = 0 ] && echo "036 rapor kaynağı testleri TAMAM" || { echo "036 testleri BAŞARISIZ"; exit 1; }

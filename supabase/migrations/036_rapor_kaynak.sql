@@ -9,7 +9,30 @@
 --    KDV hariç tutar / KDV / tahmini kâr (kalemleri okunmuş belgeler), maliyeti bilinen satış, kalemleri okunmamış belgeler,
 --    programdan gönderilmiş belgelerin BizimHesap kimlikleri (birleşik raporda çift sayılmasın diye) ve günlük toplamlar.
 --    Yalnız yönetici. Veri değiştirmez.
+-- KDV düzeltmesi: bh_kalem.net "miktar × birim fiyat" idi. BizimHesap'ta satışların çoğu KDV dahil fiyatla, alışlar KDV hariç
+-- ve satır indirimiyle girildiği için satış "KDV hariç" tutarı aslında KDV dahil, indirimli alışlar ise indirimsizdi (kâr şişiyordu).
+-- Artık net = KDV dahil satır toplamı ÷ (1 + KDV oranı). Alış maliyeti önbelleği yeniden kurulur; programdaki fişlere sabitlenmiş
+-- maliyetler DEĞİŞMEZ.
 begin;
+
+create or replace view public.bh_kalem with (security_invoker = true) as
+select b.guid, b.tur, b.tarih, b.cari, b.cari_guid, b.belge_no, b.durum, k.sira::int as sira,
+       k.x->>'dsProduct' as urun,
+       nullif(k.x->>'idProduct', '') as urun_id,
+       nullif(k.x->>'dsVariant', '') as varyant,
+       public.akcan_bh_sayi(k.x->'mtQuantity') as miktar,
+       public.akcan_bh_sayi(k.x->'mtUnitPrice') as birim_fiyat,          -- BizimHesap'ta girildiği gibi (satışlarda çoğunlukla KDV dahil, alışlarda KDV hariç, indirim öncesi)
+       public.akcan_bh_sayi(k.x->'mtTaxRate') as kdv,
+       public.akcan_bh_sayi(k.x->'mtTotal') as tutar,                     -- KDV dahil
+       -- KDV hariç satır tutarı, KDV dahil satır toplamından (indirimli ve KDV dahil fiyatlı satırlarda da doğru);
+       -- satır toplamı yoksa eskisi gibi miktar × birim fiyat.
+       coalesce(round(public.akcan_bh_sayi(k.x->'mtTotal') / (1 + coalesce(public.akcan_bh_sayi(k.x->'mtTaxRate'), 0) / 100), 2),
+                round(coalesce(public.akcan_bh_sayi(k.x->'mtQuantity'), 0) * coalesce(public.akcan_bh_sayi(k.x->'mtUnitPrice'), 0), 2)) as net,
+       nullif(k.x->>'dsNote', '') as not_
+from public.bh_belge b
+cross join lateral jsonb_array_elements(case when jsonb_typeof(b.kalemler) = 'array' then b.kalemler else '[]'::jsonb end)
+  with ordinality as k(x, sira);
+
 
 -- Hız: ürün adı → stok kodu eşleştirmesi ve alış eşleştirmesi "ya da" koşulu yerine eşitlik birleşimleriyle yapılır
 -- (canlıda bir ayın satırları ~7 sn'den saniyenin altına iner). Sonuç 034'teki "ya da" eşleştirmesiyle birebir aynıdır:
@@ -122,5 +145,9 @@ end;
 $$;
 revoke all on function public.akcan_rapor_bh(date, date) from public, anon;
 grant execute on function public.akcan_rapor_bh(date, date) to authenticated;
+
+
+-- Alış maliyet önbelleği yeni KDV hariç tutarlarla
+select private.akcan_alis_iz_yenile();
 
 commit;

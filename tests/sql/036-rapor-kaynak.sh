@@ -81,4 +81,48 @@ P -f supabase/geri_donus/036_geri.sql >/dev/null
 ok "6. geri dönüş: rapor ve satır fonksiyonu kalktı, ürün kârı 034 hâliyle aynı" "$(P -Atc "select to_regprocedure('public.akcan_rapor_bh(date,date)') is null and to_regprocedure('private.akcan_bh_satis_satir(date,date)') is null")|$(UK null null)" "t|$ONCE034_B"
 P -f supabase/migrations/036_rapor_kaynak.sql >/dev/null
 ok "   yeniden ileri" "$(RB $YON "'2026-05-01'" "'2026-05-02'" | python3 -c "import json,sys; print(json.load(sys.stdin)['belge'])")" "1"
+
+# 7. Hızlı eşleştirme = eski "ya da" eşleştirmesi (uç durumlar: ad ve ilk kelime farklı kartlara uyar, alış hem ürün numarası
+#    hem stok kartıyla tutar, iki kelimelik kod, hiç eşleşmeyen ürün, büyük/küçük harf ve boşluk)
+P <<'SQL' >/dev/null
+insert into public.docs(col,id,data) values
+ ('stok','P5','{"kod":"brx-1 fren balatasi ","ad":"Aynı ad","tur":"urun","miktar":{}}'),
+ ('maliyet','P5','{"alis":70}'),
+ ('stok','P6','{"kod":"İŞÇİLİK","ad":"İşçilik","tur":"hizmet","miktar":{}}');
+create or replace function private.akcan_bh_satis_satir_eski(p_bas date, p_bit date)
+returns table (guid text, sira int, tarih date, urun text, urun_id text, anahtar text, miktar numeric, net numeric, tutar numeric,
+               ort numeric, alis_fiyati numeric, maliyet numeric)
+language sql stable set search_path = pg_catalog, public, private
+as $$
+  with kod as (
+    select distinct on (upper(btrim(d.data->>'kod'))) upper(btrim(d.data->>'kod')) kod, d.id, d.data->>'tur' as tur
+      from public.docs d where d.col = 'stok' and coalesce(btrim(d.data->>'kod'), '') <> '' order by upper(btrim(d.data->>'kod')), d.id
+  ), s as (
+    select k.guid, k.sira, k.tarih, k.urun, k.urun_id, k.miktar, k.net, k.tutar,
+           coalesce(k.urun_id, 'ad:' || upper(btrim(k.urun))) as anahtar,
+           coalesce(k1.id, k2.id) as stok_id, coalesce(k1.tur, k2.tur) as stok_tur
+      from public.bh_kalem k
+      left join kod k1 on k1.kod = upper(btrim(k.urun)) or k1.kod = upper(split_part(btrim(k.urun), ' ', 1))
+      left join kod k2 on k1.id is null and k2.kod = upper(split_part(btrim(k.urun), ' ', 1) || ' ' || split_part(btrim(k.urun), ' ', 2))
+     where k.tur = 'satis' and coalesce(k.durum, '') <> 'İptal'
+       and k.tarih >= coalesce(p_bas, '-infinity'::date) and k.tarih < coalesce(p_bit, 'infinity'::date)
+  ), o as (
+    select s.guid, s.sira, sum(a.net) / nullif(sum(a.miktar), 0) as ort
+      from s join private.akcan_alis_iz a
+        on (a.urun_id = s.urun_id or (a.stok_id is not null and a.stok_id = s.stok_id))
+       and a.tarih <= s.tarih and a.tarih > (s.tarih - interval '12 months')::date
+     group by s.guid, s.sira
+  )
+  select s.guid, s.sira, s.tarih, s.urun, s.urun_id, s.anahtar, s.miktar, s.net, s.tutar, o.ort, af.alis_fiyati, coalesce(o.ort, af.alis_fiyati)
+    from s left join o on o.guid = s.guid and o.sira = s.sira
+    left join public.docs md on md.col = 'maliyet' and md.id = s.stok_id
+    cross join lateral (select case when coalesce(s.stok_tur, '') <> 'hizmet' then nullif(public.akcan_bh_sayi(md.data->'alis'), 0) end as alis_fiyati) af
+$$;
+SQL
+belge "$(G 12)" 1 "22.12.2026 10:00" "Faturalaşmış" 60 '[{"dsProduct":"OMP 520010 FREN YAĞI","idProduct":22,"mtQuantity":1,"mtUnitPrice":"50,00","mtTaxRate":"20","mtTotal":60},{"dsProduct":"TANIMSIZ PARÇA","idProduct":77,"mtQuantity":3,"mtUnitPrice":"10,00","mtTaxRate":"20","mtTotal":36},{"dsProduct":"  brx-1   ","mtQuantity":1,"mtUnitPrice":"10,00","mtTaxRate":"20","mtTotal":12}]'
+P -Atc "select private.akcan_alis_iz_yenile()" >/dev/null
+fark() { P -Atc "select count(*) from ((select * from private.akcan_bh_satis_satir($1,$2) except all select * from private.akcan_bh_satis_satir_eski($1,$2)) union all (select * from private.akcan_bh_satis_satir_eski($1,$2) except all select * from private.akcan_bh_satis_satir($1,$2))) x"; }
+ok "7. hızlı eşleştirme eskisiyle birebir aynı satırlar (tüm zamanlar, Aralık, Mayıs)" "$(fark null null)|$(fark "'2026-12-01'" "'2027-01-01'")|$(fark "'2026-05-01'" "'2026-05-02'")" "0|0|0"
+ok "   uç durum gerçekten var: aynı satır iki karta bağlanıyor (iki balata satışı)" "$(P -Atc "select count(*) from (select guid,sira from private.akcan_bh_satis_satir(null,null) group by 1,2 having count(*)>1) x")" "2"
+ok "   satır sayısı" "$(P -Atc "select count(*) from private.akcan_bh_satis_satir(null,null)")" "$(P -Atc "select count(*) from private.akcan_bh_satis_satir_eski(null,null)")"
 [ $hata = 0 ] && echo "036 rapor kaynağı testleri TAMAM" || { echo "036 testleri BAŞARISIZ"; exit 1; }

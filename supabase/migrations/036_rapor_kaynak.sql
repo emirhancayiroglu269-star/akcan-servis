@@ -11,29 +11,45 @@
 --    Yalnız yönetici. Veri değiştirmez.
 begin;
 
+-- Hız: ürün adı → stok kodu eşleştirmesi ve alış eşleştirmesi "ya da" koşulu yerine eşitlik birleşimleriyle yapılır
+-- (canlıda bir ayın satırları ~7 sn'den saniyenin altına iner). Sonuç 034'teki "ya da" eşleştirmesiyle birebir aynıdır:
+-- ad ya da ilk kelime bir koda uyarsa o kart(lar), uymazsa ilk iki kelime; alış, ürün numarası ya da stok kartı tutarsa sayılır.
 create or replace function private.akcan_bh_satis_satir(p_bas date, p_bit date)
 returns table (guid text, sira int, tarih date, urun text, urun_id text, anahtar text, miktar numeric, net numeric, tutar numeric,
                ort numeric, alis_fiyati numeric, maliyet numeric)
 language sql stable security definer set search_path = pg_catalog, public, private
 as $$
-  with kod as (
+  with kod as materialized (
     select distinct on (upper(btrim(d.data->>'kod'))) upper(btrim(d.data->>'kod')) kod, d.id, d.data->>'tur' as tur
       from public.docs d where d.col = 'stok' and coalesce(btrim(d.data->>'kod'), '') <> '' order by upper(btrim(d.data->>'kod')), d.id
-  ), s as (
+  ), s0 as materialized (
     select k.guid, k.sira, k.tarih, k.urun, k.urun_id, k.miktar, k.net, k.tutar,
            coalesce(k.urun_id, 'ad:' || upper(btrim(k.urun))) as anahtar,
-           coalesce(k1.id, k2.id) as stok_id, coalesce(k1.tur, k2.tur) as stok_tur
+           upper(btrim(k.urun)) as a_tam, upper(split_part(btrim(k.urun), ' ', 1)) as a_bir,
+           upper(split_part(btrim(k.urun), ' ', 1) || ' ' || split_part(btrim(k.urun), ' ', 2)) as a_iki
       from public.bh_kalem k
-      left join kod k1 on k1.kod = upper(btrim(k.urun)) or k1.kod = upper(split_part(btrim(k.urun), ' ', 1))
-      left join kod k2 on k1.id is null and k2.kod = upper(split_part(btrim(k.urun), ' ', 1) || ' ' || split_part(btrim(k.urun), ' ', 2))
      where k.tur = 'satis' and coalesce(k.durum, '') <> 'İptal'
        and k.tarih >= coalesce(p_bas, '-infinity'::date) and k.tarih < coalesce(p_bit, 'infinity'::date)
-  ), o as (
-    select s.guid, s.sira, sum(a.net) / nullif(sum(a.miktar), 0) as ort
-      from s join private.akcan_alis_iz a
-        on (a.urun_id = s.urun_id or (a.stok_id is not null and a.stok_id = s.stok_id))
-       and a.tarih <= s.tarih and a.tarih > (s.tarih - interval '12 months')::date
-     group by s.guid, s.sira
+  ), e1 as (   -- ad ya da ilk kelime (aynı kart iki yoldan bir kez)
+    select distinct x.guid, x.sira, kd.id, kd.tur
+      from (select s0.guid, s0.sira, s0.a_tam as a from s0 union all select s0.guid, s0.sira, s0.a_bir from s0) x
+      join kod kd on kd.kod = x.a
+  ), s1 as (
+    select s0.*, e1.id as k1_id, e1.tur as k1_tur from s0 left join e1 on e1.guid = s0.guid and e1.sira = s0.sira
+  ), s as materialized (
+    select s1.guid, s1.sira, s1.tarih, s1.urun, s1.urun_id, s1.miktar, s1.net, s1.tutar, s1.anahtar,
+           coalesce(s1.k1_id, k2.id) as stok_id, coalesce(s1.k1_tur, k2.tur) as stok_tur
+      from s1 left join kod k2 on s1.k1_id is null and k2.kod = s1.a_iki
+  ), o as (    -- ürün numarası ya da stok kartı tutan alışlar; aynı alış satırı bir kez
+    select x.guid, x.sira, sum(x.net) / nullif(sum(x.miktar), 0) as ort
+      from (select s.guid, s.sira, s.stok_id, a.kaynak, a.belge, a.sira as a_sira, a.net, a.miktar
+              from s join private.akcan_alis_iz a on a.urun_id = s.urun_id
+               and a.tarih <= s.tarih and a.tarih > (s.tarih - interval '12 months')::date
+            union
+            select s.guid, s.sira, s.stok_id, a.kaynak, a.belge, a.sira, a.net, a.miktar
+              from s join private.akcan_alis_iz a on a.stok_id = s.stok_id
+               and a.tarih <= s.tarih and a.tarih > (s.tarih - interval '12 months')::date) x
+     group by x.guid, x.sira
   )
   select s.guid, s.sira, s.tarih, s.urun, s.urun_id, s.anahtar, s.miktar, s.net, s.tutar, o.ort, af.alis_fiyati, coalesce(o.ort, af.alis_fiyati)
     from s left join o on o.guid = s.guid and o.sira = s.sira

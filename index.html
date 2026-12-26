@@ -1329,7 +1329,8 @@ function bhHareketV(sekmeler){
   const D=AY.bhhareket||{};
   const ar=[["bugun","Bugün"],["dun","Dün"],["hafta","Bu hafta"],["ay","Bu ay"],["gecenay","Geçen ay"],["tumu","Tümü"]];
   return `<div class="top"><h1>BizimHesap hareketleri</h1></div>${sekmeler||""}
-  <p class="muted" style="margin:-6px 0 12px">BizimHesap'ta kesilen satış faturaları ve alınan tahsilatlar. Birkaç dakikada bir kendiliğinden yenilenir${D.son?` · son kontrol ${tarihSaat(D.son)}`:""}. ${YON()?`Ürün kalemleri için "Alış faturaları" ve "Satılan parçalar" sekmelerine bakın.`:"BizimHesap ürün kalemlerini vermediği için yalnızca tutarlar görünür."}</p>
+  <p class="muted" style="margin:-6px 0 12px">BizimHesap'ta kesilen satış faturaları ve alınan tahsilatlar. Birkaç dakikada bir kendiliğinden yenilenir${D.son?` · son kontrol ${tarihSaat(D.son)}`:""}${D.sonBasarili&&D.sonBasarili!==D.son?` · son başarılı okuma ${tarihSaat(D.sonBasarili)}`:""}. ${YON()?`Ürün kalemleri için "Alış faturaları" ve "Satılan parçalar" sekmelerine bakın.`:"BizimHesap ürün kalemlerini vermediği için yalnızca tutarlar görünür."}</p>
+  ${D.durum==="hata"?`<div class="banner bad" id="bhh-durum" style="margin-bottom:12px">BizimHesap ekstreleri son çalışmada okunamadı: ${esc(D.hata||"bilinmeyen hata")}. Bir sonraki çalışmada kendiliğinden yeniden denenir; aşağıdaki liste son başarılı okumaya göredir.</div>`:D.sinirda?`<div class="banner" id="bhh-durum" style="margin-bottom:12px">BizimHesap istek sınırına ulaşıldı; okuma${D.bekle?" "+esc(tarihSaat(D.bekle))+"'e":" bir saat"} kadar ertelendi.</div>`:""}
   <div class="toolbar chips">${ar.map(([k,t])=>`<button class="chip ${UI.bhAralik===k?"on":""}" data-act="bhAralik" data-v="${k}">${t}</button>`).join("")}</div>
   <div class="tiles">
     <div class="tile hl"><div class="k">Satış (${sat.length} fatura)</div><div class="v">${TL(sat.reduce((t,h)=>t+num(h.tutar),0))}</div></div>

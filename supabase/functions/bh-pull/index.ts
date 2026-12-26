@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
   const not: string[] = [];
   try {
     // --- Tanımlar
-    const [{ warehouses }, { cashiers }] = await Promise.all([bhGet("/b2b/warehouses"), bhGet("/b2b/cashiers")]);
+    const [{ warehouses }, { cashiers }] = await Promise.all([bhGet("/b2b/warehouses", 2), bhGet("/b2b/cashiers", 2)]);
     const eskiAyar: Rec = (await getDoc("ayarlar", "bh")) || {};
     const depolar: Record<string, string> = {};
     for (const w of warehouses) depolar[depoAdi(w.title)] = w.id;
@@ -50,20 +50,20 @@ Deno.serve(async (req) => {
     // --- Ürünler
     const urunler: Rec[] = [];
     for (let p = 1; p < 50; p++) {
-      const { products } = await bhGet(`/b2b/products?page=${p}&size=1000`);
+      const { products } = await bhGet(`/b2b/products?page=${p}&size=1000`, 2);
       urunler.push(...products);
       if (products.length < 1000) break;
     }
     const stokBH: Record<string, Record<string, number>> = {};
     for (const [ad, wid] of Object.entries(depolar)) {
-      const { inventory } = await bhGet(`/b2b/inventory/${wid}`);
+      const { inventory } = await bhGet(`/b2b/inventory/${wid}`, 2);
       for (const it of inventory) (stokBH[it.id] ||= {})[ad] = trNum(it.qty);
     }
 
     // --- Müşteriler
     const musBH: Rec[] = [];
     for (let p = 1; p < 50; p++) {
-      const { customers } = await bhGet(`/b2b/customers?page=${p}&size=1000`);
+      const { customers } = await bhGet(`/b2b/customers?page=${p}&size=1000`, 2);
       musBH.push(...customers);
       if (customers.length < 1000) break;
     }
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     // --- Tedarikçiler
     let tedYaz = 0;
     try {
-      const { suppliers } = await bhGet("/b2b/suppliers");
+      const { suppliers } = await bhGet("/b2b/suppliers", 2);
       const mevcutTed = new Map((await allDocs("tedarikciler")).map((r) => [r.id, r.data]));
       const yaz: { col: string; id: string; data: Rec }[] = [];
       const TALAN = ["ad", "kod", "tel", "adres", "vergiNo", "vergiDairesi", "eposta", "bakiye", "bhId"];

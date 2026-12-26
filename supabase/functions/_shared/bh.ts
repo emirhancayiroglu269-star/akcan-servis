@@ -38,8 +38,14 @@ export const num = (v: unknown) => {
 };
 export const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
-export async function bhGet(path: string) {
-  const r = await fetch(BH + path, { headers: { Token: TOKEN } });
+/** BizimHesap GET. `tekrar` > 0 ise geçici sunucu hatalarında (502/503/504) 2 sn, sonra 5 sn bekleyip yeniden dener
+ *  (429 istek sınırında denemez; çağıran bekleme kuralını uygular). Varsayılan 0: önceki davranış. */
+export async function bhGet(path: string, tekrar = 0) {
+  let r = await fetch(BH + path, { headers: { Token: TOKEN } });
+  for (let d = 0; d < tekrar && [502, 503, 504].includes(r.status); d++) {
+    await new Promise((ok) => setTimeout(ok, d ? 5000 : 2000));
+    r = await fetch(BH + path, { headers: { Token: TOKEN } });
+  }
   if (r.status === 401) throw new Error("BizimHesap token hatalı (401)");
   if (!r.ok) throw new Error(`BizimHesap ${path} HTTP ${r.status}`);
   const j = await r.json();

@@ -180,6 +180,9 @@ jobs:
       - name: 038 işlem geçmişi senkron gürültüsü (rutin senkron kaydedilmez; hata, düzelme, kullanıcı, diğer ayarlar ve belge/stok denetimleri aynen; eski kayıtlar değişmez; geri dönüş)
         env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
         run: bash tests/sql/038-denetim-senkron.sh
+      - name: 039 işlem geçmişi (rutin bhhareket kaydedilmez; hata, sınır, uyarı, düzelme; sunucudan gelen ürün/stok, cari, tedarikçi, hareket değişiklikleri kaydedilir; geri dönüş)
+        env: { PGHOST: 127.0.0.1, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+        run: bash tests/sql/039-denetim-bh-hareket.sh
       - name: Deno kur
         uses: denoland/setup-deno@v2
         with:
@@ -188,3 +191,5 @@ jobs:
         run: deno check supabase/functions/kullanici-yonet/index.ts
       - name: İmza doğrulama modülü tür kontrolü
         run: deno check supabase/functions/_imza/imza.ts
+      - name: BizimHesap senkron Edge Function tür kontrolü (bh-hareket, bh-pull, bh-push)
+        run: deno check supabase/functions/bh-hareket/index.ts supabase/functions/bh-pull/index.ts supabase/functions/bh-push/index.ts
